@@ -36,6 +36,7 @@ class DqiRsDecodeResult:
     locator_polynomial: Polynomial
     syndrome_count: int
     reconstructed_all_syndromes: bool
+    first_power: int
 
     @property
     def error_count(self) -> int:
@@ -61,18 +62,30 @@ def _validate_syndrome_count(syndrome_count: int) -> int:
     return syndrome_count
 
 
+def _validate_first_power(first_power: int) -> int:
+    if isinstance(first_power, bool) or not isinstance(first_power, int):
+        raise TypeError("first_power must be an integer")
+    if first_power < 0:
+        raise ValueError("first_power must be non-negative")
+    return first_power
+
+
 def syndrome_sequence(
     errors: Iterable[tuple[int, int]],
     *,
     syndrome_count: int = DEFAULT_SYNDROME_COUNT,
+    first_power: int = 1,
     tables: GF12LogTables = DEFAULT_GF12_TABLES,
 ) -> tuple[int, ...]:
-    """Encode sparse errors as consecutive power syndromes S_0 .. S_(r-1).
+    """Encode sparse errors as DQI-style consecutive power syndromes.
 
-    The evaluation point for position i is alpha**i, with alpha=2 in the
-    polynomial basis. Positions must be distinct and magnitudes non-zero.
+    S_i = sum_j e_j * alpha**((i + first_power) * position_j).
+    The default first_power=1 matches the DQI verifier's S_0..S_69
+    coordinate convention. Set first_power=0 for a zeroth-power RS fixture.
+    Positions must be distinct and magnitudes non-zero.
     """
     syndrome_count = _validate_syndrome_count(syndrome_count)
+    first_power = _validate_first_power(first_power)
     accumulated = [0] * syndrome_count
     seen_positions: set[int] = set()
 
@@ -88,7 +101,9 @@ def syndrome_sequence(
         seen_positions.add(position)
 
         evaluation_point = tables.power(FIELD_PRIMITIVE_ELEMENT, position)
-        contribution = magnitude
+        contribution = tables.multiply(
+            magnitude, tables.power(evaluation_point, first_power)
+        )
         for syndrome_index in range(syndrome_count):
             accumulated[syndrome_index] ^= contribution
             contribution = tables.multiply(contribution, evaluation_point)
@@ -278,10 +293,12 @@ def recover_error_magnitudes(
     syndromes: Iterable[int],
     positions: Iterable[int],
     *,
+    first_power: int = 1,
     tables: GF12LogTables = DEFAULT_GF12_TABLES,
 ) -> tuple[int, ...]:
-    """Recover nonzero amplitudes by solving the first L Vandermonde equations."""
+    """Recover nonzero amplitudes from the first L offset Vandermonde equations."""
     samples = tuple(validate_element(value, name="syndrome") for value in syndromes)
+    first_power = _validate_first_power(first_power)
     checked_positions = tuple(_validate_position(item) for item in positions)
     if len(set(checked_positions)) != len(checked_positions):
         raise ValueError("error positions must be unique")
@@ -296,7 +313,10 @@ def recover_error_magnitudes(
         for position in checked_positions
     )
     matrix = [
-        [tables.power(point, syndrome_index) for point in evaluation_points]
+        [
+            tables.power(point, syndrome_index + first_power)
+            for point in evaluation_points
+        ]
         for syndrome_index in range(count)
     ]
     magnitudes = _solve_field_linear_system(
@@ -313,15 +333,17 @@ def decode_syndromes(
     syndromes: Iterable[int],
     *,
     max_errors: int = DEFAULT_MAX_ERRORS,
+    first_power: int = 1,
     tables: GF12LogTables = DEFAULT_GF12_TABLES,
 ) -> DqiRsDecodeResult:
     """Decode a bounded power-syndrome sequence and verify its reconstruction.
 
-    This is a classical Reed-Solomon oracle for the explicit convention above.
-    It is not an assertion that the official DQI verifier uses this exact
-    sequence indexing or locator-polynomial convention.
+    The default first_power=1 follows the DQI syndrome formula
+    S_i = sum_j e_j * alpha**((i + 1) * j). This remains a classical
+    Reed-Solomon oracle, not a reversible implementation of the verifier.
     """
     samples = tuple(validate_element(value, name="syndrome") for value in syndromes)
+    first_power = _validate_first_power(first_power)
     if not samples:
         raise ValueError("at least one syndrome is required")
     if isinstance(max_errors, bool) or not isinstance(max_errors, int):
@@ -347,6 +369,7 @@ def decode_syndromes(
             locator_polynomial=locator,
             syndrome_count=len(samples),
             reconstructed_all_syndromes=True,
+            first_power=first_power,
         )
 
     positions = find_error_positions(
@@ -357,12 +380,14 @@ def decode_syndromes(
     magnitudes = recover_error_magnitudes(
         samples,
         positions,
+        first_power=first_power,
         tables=tables,
     )
     terms = tuple(zip(positions, magnitudes))
     reconstructed = syndrome_sequence(
         terms,
         syndrome_count=len(samples),
+        first_power=first_power,
         tables=tables,
     )
     if reconstructed != samples:
@@ -375,4 +400,5 @@ def decode_syndromes(
         locator_polynomial=locator,
         syndrome_count=len(samples),
         reconstructed_all_syndromes=True,
+        first_power=first_power,
     )
