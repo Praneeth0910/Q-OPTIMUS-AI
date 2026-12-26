@@ -160,7 +160,9 @@ def sample_dqi_batch(
         )
         error_patterns[shot] = errors
         phases[shot] = measurement_phase_parity(
-            errors, masks[shot].tolist()
+            errors,
+            masks[shot].tolist(),
+            expected_positions=spec.m,
         )
 
     return DqiSampleBatch(
