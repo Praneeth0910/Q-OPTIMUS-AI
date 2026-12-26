@@ -29,7 +29,6 @@ from evaluation.dfthcsos_trees import (
     encode_vectors_on_tree,
     make_givens_tree,
     validate_givens_tree,
-    reconstruct_vectors_from_words,
 )
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
@@ -179,9 +178,8 @@ def _load_source_bundle(
         num_orbitals=int(verifier.ORBITALS),
     )
     inputs = verifier.load_inputs(path)
-    source_brot = int(verifier.register_layout(()).brot) if False else None
-    # The source precision is read from the sample circuits by the caller's
-    # explicit --source-brot argument; avoid inferring it from zero-valued words.
+    # The source precision is supplied explicitly; never infer it from
+    # angle_words because the table can contain zeros.
     vectors = math_module.reconstruct_u_vectors(
         source_words,
         edges,
