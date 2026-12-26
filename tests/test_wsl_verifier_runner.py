@@ -16,12 +16,7 @@ def _sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Pat
     official = tmp_path / "official"
     application = tmp_path / "application"
     verifier = (
-        official
-        / "verifiers"
-        / "invsqrt"
-        / "verifiers"
-        / "invsqrt"
-        / "verify_submission_invsqrt.py"
+        official / "verifiers" / "invsqrt" / "verify_submission_invsqrt.py"
     )
     verifier.parent.mkdir(parents=True)
     verifier.write_text("print('{}')\n", encoding="utf-8")
@@ -110,6 +105,28 @@ def test_adapter_wsl_request_preserves_authorization_gate(tmp_path):
     )
     result = VerifierAdapter().run(request)
     assert result.status.value == "NOT_RUN"
+
+
+def test_official_verifier_path_uses_configured_asset_root(tmp_path, monkeypatch):
+    official, _ = _sandbox(tmp_path, monkeypatch)
+    expected = official / "verifiers" / "invsqrt" / "verify_submission_invsqrt.py"
+    assert runner._official_verifier_path("INVSQRT") == expected.resolve()
+
+
+def test_adapter_wsl_command_passes_official_and_kickmix_paths(tmp_path, monkeypatch):
+    from evaluation.verifier_adapter import VerifierAdapter
+
+    official = tmp_path / "official-assets"
+    kickmix = official / "kickmix" / "kickmix"
+    kickmix.mkdir(parents=True)
+    monkeypatch.setenv("Q_OPTIMUS_OFFICIAL_ROOT", str(official))
+    monkeypatch.setenv("Q_OPTIMUS_KICKMIX_PATH", str(kickmix))
+    monkeypatch.setenv("Q_OPTIMUS_WSL_PYTHON", "/opt/q-optimus/.venv-kickmix/bin/python")
+    command = VerifierAdapter()._wsl_command(tmp_path / "pid.json")
+    env = [item for item in command if item.startswith("Q_OPTIMUS_") or item.startswith("PYTHONPATH=")]
+    assert f"Q_OPTIMUS_OFFICIAL_ROOT={official.as_posix()}" in env
+    assert f"Q_OPTIMUS_KICKMIX_PATH={kickmix.as_posix()}" in env
+    assert f"PYTHONPATH={kickmix.as_posix()}" in env
 
 
 def test_runtime_and_wsl_interpreter_resolution(tmp_path, monkeypatch):
