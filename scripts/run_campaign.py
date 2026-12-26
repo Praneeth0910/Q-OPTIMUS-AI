@@ -71,7 +71,7 @@ def _load_manifest(path: Path, *, max_candidates: int) -> tuple[dict[str, Any], 
         raw_artifact = Path(artifact)
         if raw_artifact.is_absolute():
             raise ValueError(f"candidates[{index}] artifact must be relative to the manifest")
-        resolved_artifact = (root / raw_artifact).resolve(strict=True)
+        resolved_artifact = (root / raw_artifact).resolve()
         try:
             resolved_artifact.relative_to(root)
         except ValueError as exc:
