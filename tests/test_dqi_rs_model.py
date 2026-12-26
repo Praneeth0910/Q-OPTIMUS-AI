@@ -38,6 +38,7 @@ def test_decode_synthetic_power_syndromes_exactly(error_count):
     assert set(decoded.error_terms()) == set(errors)
     assert decoded.syndrome_count == DEFAULT_SYNDROME_COUNT
     assert decoded.reconstructed_all_syndromes is True
+    assert decoded.first_power == 1
     assert syndrome_sequence(decoded.error_terms()) == syndromes
 
 
@@ -119,3 +120,35 @@ def test_zero_syndromes_decode_to_empty_error_pattern():
     assert decoded.magnitudes == ()
     assert decoded.locator_polynomial == (1,)
     assert decoded.reconstructed_all_syndromes is True
+
+
+def test_first_power_zero_and_one_conventions_both_decode_exactly():
+    errors = ((5, 17), (99, 2031), (4094, 4095))
+    for first_power in (0, 1):
+        syndromes = syndrome_sequence(errors, first_power=first_power)
+        decoded = decode_syndromes(syndromes, first_power=first_power)
+        assert set(decoded.error_terms()) == set(errors)
+        assert decoded.first_power == first_power
+
+
+def test_dqi_phase_parity_uses_bitwise_inner_product_of_error_and_mask_words():
+    from evaluation.dqi_rs_model import measurement_phase_parity
+
+    masks = [0] * FIELD_ORDER
+    masks[4] = 0b0101
+    masks[17] = 0b0011
+    errors = ((4, 0b1011), (17, 0b0111))
+    # popcount(1001) + popcount(0011) = 1 + 2 = 3 (odd)
+    assert measurement_phase_parity(errors, masks) == 1
+    masks[17] = 0b0100
+    # popcount(0001) + popcount(0100) = 1 + 1 = 2 (even)
+    assert measurement_phase_parity(errors, masks) == 0
+
+
+def test_phase_parity_rejects_wrong_mask_count_and_duplicate_positions():
+    from evaluation.dqi_rs_model import measurement_phase_parity
+
+    with pytest.raises(ValueError, match="exactly"):
+        measurement_phase_parity((), (0, 1))
+    with pytest.raises(ValueError, match="duplicate"):
+        measurement_phase_parity(((1, 3), (1, 4)), (0,) * FIELD_ORDER)
