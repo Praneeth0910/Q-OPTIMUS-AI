@@ -27,9 +27,6 @@ except ImportError:
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_ROOT = REPOSITORY_ROOT / ".runtime"
 VERIFIER_ENVIRONMENT_FILE = REPOSITORY_ROOT / "config" / "verifier-environment.txt"
-APPROVED_WSL_PYTHON_FALLBACK = (
-    "/opt/q-optimus/.venv-kickmix/bin/python"
-)
 DEFAULT_OFFICIAL_ROOT = (
     REPOSITORY_ROOT / "data" / "google-verifiable-quantum-circuit-compilation"
 )
@@ -44,7 +41,12 @@ def _resolve_wsl_python() -> str:
             if line.startswith("wsl_python="):
                 configured = line.partition("=")[2].strip()
                 break
-    interpreter = configured or APPROVED_WSL_PYTHON_FALLBACK
+    interpreter = configured
+    if not interpreter:
+        raise RuntimeError(
+            "Set Q_OPTIMUS_WSL_PYTHON to the absolute path of the approved "
+            "KickMix virtual-environment interpreter"
+        )
     if (
         not interpreter.startswith("/")
         or "/.venv" not in interpreter
