@@ -9,7 +9,6 @@ import argparse
 import hashlib
 import importlib.util
 import json
-import math
 import os
 import sys
 import tempfile
@@ -26,6 +25,7 @@ import numpy as np
 from evaluation.invsqrt_model import (
     INPUT_WIDTH,
     InvsqrtDesign,
+    build_coefficient_table,
     evaluate_full_domain,
 )
 
@@ -233,9 +233,7 @@ def _build_circuit(design: InvsqrtDesign, official_root: Path):
     extra = builder.alloc_qubits(max(scratch_width - len(spare), 0))
     scratch = km.array((spare + list(extra))[:scratch_width])
 
-    tables = __import__(
-        "evaluation.invsqrt_model", fromlist=["build_coefficient_table"]
-    ).build_coefficient_table(design)
+    tables = build_coefficient_table(design)
     packed = _pack_lookup_table(
         tables, (widths[0] + 1,) + tuple(widths[1:])
     )
@@ -452,7 +450,7 @@ def build_invsqrt_candidate(
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--official-root", type=Path, default=DEFAULT_OFFICIAL_ROOT)
+    parser.add_argument("--official-root", type=Path, default=None)
     parser.add_argument("--acceptance-margin", type=float, default=0.985)
     parser.add_argument("--chunk-size", type=int, default=131_072)
     parser.add_argument("--address-bits", type=int, default=9)
