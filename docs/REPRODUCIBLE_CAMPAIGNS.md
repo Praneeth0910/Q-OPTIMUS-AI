@@ -59,6 +59,7 @@ Optional controls:
 - `--max-candidates 5` lowers the manifest budget.
 - `--runtime-dir .runtime/campaign-01` isolates the SQLite ledger.
 - `--output .runtime/campaign-01/report.json` chooses the atomic JSON report destination.
+- Existing report files are never replaced silently; pass `--overwrite` only when replacement is intentional.
 
 Exit code 0 means every candidate returned an official PASS with a score; 1 means the campaign completed but at least one candidate did not; 2 means the manifest or execution setup was invalid. Never interpret exit code 1 as a successful optimization.
 
