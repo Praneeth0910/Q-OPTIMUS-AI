@@ -45,9 +45,45 @@ directory. Use --overwrite only when intentionally replacing a prior artifact.
 
 ## Official verification remains mandatory
 
-A passing integer model is not a circuit-verifier PASS. The generated circuit
-must be run through the unmodified official INVSQRT verifier on its exact SHA-256
-before promotion. The sidecar deliberately records:
+A passing integer model is not a circuit-verifier PASS. Create a campaign
+manifest alongside the generated artifact, using a relative artifact path:
+
+    {
+      "schema_version": 1,
+      "campaign": "invsqrt-polynomial-seed",
+      "candidates": [
+        {
+          "benchmark_id": "INVSQRT",
+          "candidate_id": "polynomial-seed-a9-d2",
+          "artifact": "polynomial-seed.kmb",
+          "strategy": "piecewise-polynomial",
+          "timeout_seconds": 3600,
+          "parameters": {
+            "address_bits": 9,
+            "degree": 2,
+            "coefficient_widths": [30, 22, 13],
+            "delta_limits": [20, 20]
+          },
+          "random_seed": null
+        }
+      ]
+    }
+
+Save it as
+.runtime/candidates/invsqrt/campaign.json, then run the campaign with the
+runtime mode available on that machine:
+
+    python scripts/run_campaign.py \
+      --manifest .runtime/candidates/invsqrt/campaign.json \
+      --runtime-dir .runtime/campaign/invsqrt \
+      --output .runtime/campaign/invsqrt-seed.json \
+      --native --authorize-official-verification
+
+For a WSL-hosted verifier, use --wsl and configure Q_OPTIMUS_WSL_PYTHON as
+documented in config/verifier-environment.txt. Review the campaign report and
+the artifact SHA-256 before promoting any candidate.
+
+The sidecar deliberately records:
 
 - official_verifier_run = false
 - official_verification_status = NOT_RUN
