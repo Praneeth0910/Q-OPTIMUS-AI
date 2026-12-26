@@ -160,6 +160,50 @@ def test_tracker_round_trip_and_duplicate_protection(tmp_path):
         raise AssertionError("duplicate candidates must not overwrite history")
 
 
+def test_native_verifier_resolves_from_downloaded_official_asset_root(tmp_path, monkeypatch):
+    from evaluation.verifier_adapter import VerificationRequest, VerifierAdapter
+
+    official_root = tmp_path / "competition-assets"
+    verifier = official_root / "verifiers" / "invsqrt" / "verify_submission_invsqrt.py"
+    verifier.parent.mkdir(parents=True)
+    verifier.write_text("print('fixture')\n", encoding="utf-8")
+    candidate = tmp_path / "candidate.kmb"
+    candidate.write_bytes(b"candidate")
+    monkeypatch.setenv("Q_OPTIMUS_OFFICIAL_ROOT", str(official_root))
+    request = VerificationRequest(
+        benchmark_id="INVSQRT",
+        candidate_id="native-path",
+        candidate_artifact=candidate,
+        verifier_root=tmp_path / "project-root",
+        authorized=True,
+        use_wsl_runner=False,
+    )
+    command = VerifierAdapter().build_command(request)
+    assert Path(command[1]) == verifier
+    env = VerifierAdapter()._native_environment()
+    assert env["Q_OPTIMUS_OFFICIAL_ROOT"] == str(official_root.resolve())
+    assert str(official_root / "kickmix" / "kickmix") in env["PYTHONPATH"].split(os.pathsep)
+
+
+def test_native_verifier_rejects_missing_official_asset_with_fetch_guidance(tmp_path, monkeypatch):
+    from evaluation.verifier_adapter import VerificationRequest, VerifierAdapter
+
+    monkeypatch.setenv("Q_OPTIMUS_OFFICIAL_ROOT", str(tmp_path / "missing-assets"))
+    candidate = tmp_path / "candidate.kmb"
+    candidate.write_bytes(b"candidate")
+    request = VerificationRequest(
+        benchmark_id="INVSQRT",
+        candidate_id="missing-verifier",
+        candidate_artifact=candidate,
+        verifier_root=tmp_path / "project-root",
+        authorized=True,
+        use_wsl_runner=False,
+    )
+    result = VerifierAdapter().run(request)
+    assert result.status is VerificationStatus.ERROR
+    assert "fetch_competition_assets.py" in (result.error or "")
+
+
 def test_verifier_requires_official_status_and_parses_json(tmp_path, monkeypatch):
     verifier = tmp_path / "verifier.py"
     verifier.write_text(
