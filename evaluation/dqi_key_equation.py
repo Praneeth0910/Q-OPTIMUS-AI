@@ -8,7 +8,13 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from evaluation.dqi_field import gf_inverse, validate_element
+from evaluation.dqi_field import FIELD_ORDER, gf_inverse, validate_element
+from evaluation.dqi_rs_model import (
+    DqiRsModelError,
+    find_error_positions,
+    recover_error_magnitudes_forney,
+    syndrome_sequence,
+)
 from evaluation.dqi_polynomial import (
     Polynomial,
     normalize_polynomial,
@@ -29,6 +35,9 @@ class DqiKeyEquationSolution:
     syndrome_count: int
     max_errors: int
     eea_iterations: int
+    error_positions: tuple[int, ...]
+    error_magnitudes: tuple[int, ...]
+    first_power: int
     key_equation_reconstructed: bool
 
 
@@ -36,6 +45,7 @@ def solve_key_equation_eea(
     syndromes: Iterable[int],
     *,
     max_errors: int | None = None,
+    first_power: int = 1,
 ) -> DqiKeyEquationSolution:
     """Solve Omega = S * Lambda (mod z**n) by polynomial extended Euclid.
 
@@ -55,6 +65,10 @@ def solve_key_equation_eea(
         validate_element(value, name="syndrome") for value in syndromes
     )
     syndrome_count = len(syndrome_values)
+    if isinstance(first_power, bool) or not isinstance(first_power, int):
+        raise TypeError("first_power must be an integer")
+    if first_power < 0:
+        raise ValueError("first_power must be non-negative")
     if syndrome_count < 2:
         raise ValueError("at least two syndromes are required")
 
@@ -72,6 +86,9 @@ def solve_key_equation_eea(
             syndrome_count=syndrome_count,
             max_errors=max_errors,
             eea_iterations=0,
+            error_positions=(),
+            error_magnitudes=(),
+            first_power=first_power,
             key_equation_reconstructed=True,
         )
     if max_errors == 0:
@@ -139,11 +156,34 @@ def solve_key_equation_eea(
             "Euclidean remainder does not match S(z) * Lambda(z) modulo z**n"
         )
 
+    positions = find_error_positions(
+        locator,
+        expected_count=len(locator) - 1,
+    )
+    magnitudes = recover_error_magnitudes_forney(
+        syndrome_values,
+        locator,
+        positions,
+        first_power=first_power,
+    )
+    reconstructed = syndrome_sequence(
+        tuple(zip(positions, magnitudes)),
+        syndrome_count=syndrome_count,
+        first_power=first_power,
+    )
+    if reconstructed != syndrome_values:
+        raise DqiRsModelError(
+            "Euclidean solution does not reconstruct the complete syndrome sequence"
+        )
+
     return DqiKeyEquationSolution(
         locator_polynomial=locator,
         error_evaluator_polynomial=evaluator,
         syndrome_count=syndrome_count,
         max_errors=max_errors,
         eea_iterations=iterations,
+        error_positions=positions,
+        error_magnitudes=magnitudes,
+        first_power=first_power,
         key_equation_reconstructed=True,
     )
