@@ -73,9 +73,12 @@ class FakeVerifier:
 
 class FakeMath:
     @staticmethod
-    def reconstruct_u_vectors(words, edges):
+    def reconstruct_u_vectors(theta_over_pi, edges):
         from evaluation.dfthcsos_trees import reconstruct_vectors_from_words
 
+        words = np.rint(
+            np.asarray(theta_over_pi) * (1 << 7)
+        ).astype(np.int64) % (1 << 8)
         return reconstruct_vectors_from_words(words, edges, brot=8)
 
 
@@ -112,6 +115,7 @@ def test_load_source_bundle_decodes_all_word_rows(tmp_path):
     loaded, loaded_words, loaded_tree, loaded_vectors, inputs = (
         sweep._load_source_bundle(
             path,
+            source_brot=8,
             verifier=FakeVerifier(),
             math_module=FakeMath(),
         )
