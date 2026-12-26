@@ -48,6 +48,21 @@ def test_request_requires_authorization_and_approved_path(
         runner._validate_request(request)
 
 
+def test_reference_candidate_inside_sample_submission_is_allowed(tmp_path, monkeypatch):
+    official, _ = _sandbox(tmp_path, monkeypatch)
+    reference = official / "sample_submission" / "invsqrt.kmb"
+    reference.parent.mkdir(parents=True)
+    reference.write_bytes(b"reference")
+    result = runner._validate_request(
+        {
+            "benchmark_id": "INVSQRT",
+            "candidate_artifact": str(reference),
+            "authorized": True,
+        }
+    )
+    assert result[1] == reference.resolve()
+
+
 def test_runner_json_parser_selects_last_complete_object():
     assert runner._parse_json('log {"status":"FAIL"} {"status":"PASS"}') == {
         "status": "PASS"
