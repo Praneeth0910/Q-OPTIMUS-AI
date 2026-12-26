@@ -38,9 +38,9 @@ The existing codebase already has useful infrastructure:
 Critical incomplete or risky areas documented in `implementation_plan.md` and source:
 - `UnimplementedCandidateGenerator.generate()` intentionally raises `NotImplementedError`.
 - Phase 3 orchestration defaults to disabled; the MainAgent does not yet run an end-to-end candidate campaign.
-- The structural validator currently hardcodes ten DFTHCSOS angle files and only accepts `.kmb` for scalar tasks; this must be checked against the authoritative verifier contract and dynamic problem shape.
-- The experiment runner needs explicit operational gates, resource budgets, and reliable WSL selection.
-- No proven complete submission portfolio builder exists.
+- The existing structural validator on `main` still has an older fixed-ten-`.kmb` limitation; PR #6 proposes dynamic ANGLE discovery, `.kmb`/`.kmx` support and NPZ structural checks. Verify/merge only after test acceptance.
+- The first verified-only portfolio packager now exists under `submission/portfolio.py`, but its JSON verifier receipts are provenance metadata rather than cryptographic proof, and a real baseline-only archive has not yet been validated.
+- The experiment runner still needs explicit operational gates, durable verifier receipts, resource preflight and a trusted end-to-end campaign integration.
 - Baseline figures in YAML are historical records. Recompute them with the checked-out official verifier and reference artifacts; do not present them as current reproduced results until then.
 
 ## 3. Operating principles
