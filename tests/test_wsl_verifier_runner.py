@@ -172,16 +172,15 @@ def test_invalid_wsl_interpreter_is_rejected(monkeypatch, value):
         VerifierAdapter()._wsl_python()
 
 
-def test_missing_interpreter_config_uses_approved_fallback(monkeypatch):
+def test_missing_interpreter_config_fails_with_actionable_error(monkeypatch):
     import evaluation.verifier_adapter as adapter_module
 
     monkeypatch.delenv("Q_OPTIMUS_WSL_PYTHON", raising=False)
     monkeypatch.setattr(
         adapter_module, "VERIFIER_ENVIRONMENT_FILE", Path("missing-environment.txt")
     )
-    assert adapter_module.VerifierAdapter()._wsl_python().endswith(
-        "/.venv-kickmix/bin/python"
-    )
+    with pytest.raises(RuntimeError, match="Set Q_OPTIMUS_WSL_PYTHON"):
+        adapter_module.VerifierAdapter()._wsl_python()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="fcntl is Linux-only")
