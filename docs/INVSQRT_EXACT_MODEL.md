@@ -4,7 +4,7 @@ This is the first numerical research gate for the INVSQRT task. It implements a 
 
 ## Provenance
 
-The model is adapted from the model-only portions of María Pérez Schmit's MIT-licensed [verifiable-quantum-compilation](https://github.com/MaricelPS/verifiable-quantum-compilation) project, particularly `invsqrt/invsqrt_poly.py`. The original license is retained in `licenses/INVSQRT_MODEL_MIT_LICENSE.txt`. This adaptation does not include the upstream circuit builder or verifier assets.
+The integer model and the KickMix synthesis pipeline are adapted from María Pérez Schmit's MIT-licensed [verifiable-quantum-compilation](https://github.com/MaricelPS/verifiable-quantum-compilation) project, particularly `invsqrt/invsqrt_poly.py`. The original license is retained in `licenses/INVSQRT_MODEL_MIT_LICENSE.txt`. The local circuit builder imports the low-level reference arithmetic helpers at runtime from the owner's downloaded official competition assets; it does not copy or modify those verifier files. See `docs/INVSQRT_CIRCUIT_GENERATOR.md`.
 
 ## What it does
 
