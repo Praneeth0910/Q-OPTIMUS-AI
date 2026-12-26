@@ -105,6 +105,7 @@ def run_campaign(
     output_path: Path,
     max_candidates: int = DEFAULT_MAX_CANDIDATES,
     runner: ExperimentRunner | None = None,
+    overwrite: bool = False,
 ) -> dict[str, Any]:
     if not authorize:
         raise PermissionError("Official campaign execution requires --authorize-official-verification")
@@ -128,6 +129,10 @@ def run_campaign(
             source_revision=payload.get("source_revision"),
         )
         records.append({
+            "strategy": candidate["strategy"],
+            "parameters": candidate["parameters"],
+            "random_seed": candidate["random_seed"],
+            "artifact_path": str(candidate["artifact"]),
             "benchmark_id": result.benchmark_id,
             "candidate_id": result.candidate_id,
             "status": result.status.value,
@@ -157,6 +162,8 @@ def run_campaign(
     }
     output_path = output_path.expanduser().resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    if output_path.exists() and not overwrite:
+        raise FileExistsError(f"Refusing to overwrite campaign report: {output_path}")
     temporary = output_path.with_name(output_path.name + ".tmp")
     temporary.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(temporary, output_path)
@@ -173,6 +180,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--wsl", action="store_true")
     mode.add_argument("--native", action="store_true")
     parser.add_argument("--authorize-official-verification", action="store_true")
+    parser.add_argument("--overwrite", action="store_true", help="replace an existing report explicitly")
     args = parser.parse_args(argv)
     try:
         report = run_campaign(
@@ -182,6 +190,7 @@ def main(argv: list[str] | None = None) -> int:
             runtime_dir=args.runtime_dir,
             output_path=args.output,
             max_candidates=args.max_candidates,
+            overwrite=args.overwrite,
         )
     except (OSError, ValueError, PermissionError, KeyError) as exc:
         print(f"Campaign not run: {exc}", file=sys.stderr)
