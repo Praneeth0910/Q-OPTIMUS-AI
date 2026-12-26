@@ -17,9 +17,10 @@ Each classical iteration computes:
     r0, r1 = r1, r
     t0, t1 = t1, t0 + q*t1
 
-It stops when degree(r1) is below the allowed error count. The resulting
-locator is normalized to Lambda(0)=1, and the evaluator is the corresponding
-normalized remainder. The implementation verifies the key equation directly:
+It stops when degree(r1) is below the allowed error count. The resulting locator is normalized to Lambda(0)=1, the evaluator is the
+corresponding normalized remainder, and the decoder checks that the locator
+has exactly one field root per degree before recovering and validating
+magnitudes with the classical Forney model. The implementation verifies the key equation directly:
 
     Omega(z) == S(z) * Lambda(z) mod z**n
 
@@ -29,7 +30,8 @@ For synthetic supports with 0, 1, 2, 7, 20 and 35 errors, the tests compare:
 
 - the normalized Euclidean locator against the Berlekamp-Massey locator;
 - the Euclidean remainder against the Forney error-evaluator polynomial;
-- the complete decode result against the existing error-pattern reconstruction.
+- the full field-root set and Forney error magnitudes;
+- reconstruction of all syndrome coordinates from the decoded position/value pairs.
 
 The test fixtures cover both first_power=0 and the official DQI first_power=1
 syndrome convention. A 36-error fixture must exceed the configured correction
