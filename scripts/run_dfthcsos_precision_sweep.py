@@ -274,6 +274,7 @@ def run_precision_sweep(
     batch_sizes: Sequence[int] = (4, 6, 8, 10, 12, 15),
     authorize_official_verification: bool = False,
     max_official_candidates: int = 3,
+    max_designs: int = 36,
     shots_per_address: int = 64,
     salts: Sequence[str] = ("",),
     file_format: str = "kmb",
@@ -286,6 +287,10 @@ def run_precision_sweep(
         raise TypeError("max_official_candidates must be an integer")
     if max_official_candidates < 1:
         raise ValueError("max_official_candidates must be positive")
+    if isinstance(max_designs, bool) or not isinstance(max_designs, int):
+        raise TypeError("max_designs must be an integer")
+    if max_designs < 1:
+        raise ValueError("max_designs must be positive")
     if isinstance(shots_per_address, bool) or not isinstance(shots_per_address, int):
         raise TypeError("shots_per_address must be an integer")
     if shots_per_address <= 0:
@@ -304,14 +309,21 @@ def run_precision_sweep(
         factorization,
         verifier=verifier,
     )
+    if isinstance(source_brot, bool) or not isinstance(source_brot, int):
+        raise TypeError("source_brot must be an integer")
+    if not 1 <= source_brot <= 16:
+        raise ValueError("source_brot must be in [1, 16]")
     if np.any(source_words >= (1 << source_brot)):
         raise ValueError(
             f"source angle words do not fit the declared source_brot={source_brot}"
         )
 
     designs = build_precision_designs(brot_values, batch_sizes)
+    if len(designs) > max_designs:
+        raise ValueError(
+            f"design grid has {len(designs)} candidates; max_designs={max_designs}"
+        )
     records: list[dict[str, Any]] = []
-    circuit_cache: dict[str, tuple[tuple[Any, ...], np.ndarray]] = {}
     for design in designs:
         record, circuits, words = _screen_design(
             design,
@@ -323,7 +335,10 @@ def run_precision_sweep(
             angle_builder=angle_builder,
         )
         records.append(record)
-        circuit_cache[record["candidate_id"]] = (circuits, words)
+        # Release each family before building the next; the official ANGLE
+        # family can contain many high-address QROM circuits.
+        del circuits
+        del words
 
     eligible = [
         record
@@ -344,12 +359,28 @@ def run_precision_sweep(
     if authorize_official_verification:
         runtime_root = runtime_dir.expanduser().resolve()
         runtime_root.mkdir(parents=True, exist_ok=True)
+        run_stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        run_root = runtime_root / run_stamp
+        run_root.mkdir(parents=True, exist_ok=False)
         selected = eligible[:max_official_candidates]
         for record in selected:
             candidate_id = record["candidate_id"]
-            circuits, words = circuit_cache[candidate_id]
-            candidate_dir = runtime_root / candidate_id
+            design = AnglePrecisionDesign(
+                int(record["design"]["brot"]),
+                int(record["design"]["batch_size"]),
+            )
+            words = quantize_angle_words(
+                source_words,
+                source_brot=source_brot,
+                target_brot=design.brot,
+            )
+            candidate_dir = run_root / candidate_id
             try:
+                circuits = angle_builder.build_angle_k_family(
+                    words,
+                    design.brot,
+                    design.batch_size,
+                )
                 artifact = _write_candidate(
                     candidate_dir,
                     factorization_params=params,
@@ -457,6 +488,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--authorize-official-verification", action="store_true")
     parser.add_argument("--max-official-candidates", type=int, default=3)
+    parser.add_argument("--max-designs", type=int, default=36)
     parser.add_argument("--shots-per-address", type=int, default=64)
     parser.add_argument("--salt", action="append", dest="salts")
     parser.add_argument("--format", choices=("kmb", "kmx"), default="kmb")
@@ -481,6 +513,7 @@ def main(argv: list[str] | None = None) -> int:
             batch_sizes=args.batch_sizes,
             authorize_official_verification=args.authorize_official_verification,
             max_official_candidates=args.max_official_candidates,
+            max_designs=args.max_designs,
             shots_per_address=args.shots_per_address,
             salts=tuple(args.salts) if args.salts else ("",),
             file_format=args.format,
