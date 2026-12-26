@@ -38,7 +38,7 @@ class InvsqrtDesign:
     single_bit_normalization: bool = False
 
     def __post_init__(self) -> None:
-        if not 3 <= self.address_bits <= INPUT_WIDTH:
+        if not 3 <= self.address_bits <= 16:
             raise ValueError("address_bits must be between 3 and INPUT_WIDTH")
         if not 1 <= self.degree <= 4:
             raise ValueError("degree must be between 1 and 4")
@@ -46,8 +46,8 @@ class InvsqrtDesign:
             raise ValueError("coefficient_widths must have degree + 1 entries")
         if len(self.delta_limits) != self.degree:
             raise ValueError("delta_limits must have degree entries")
-        if any(isinstance(v, bool) or not isinstance(v, int) or v < 1 for v in self.coefficient_widths):
-            raise ValueError("coefficient widths must be positive integers")
+        if any(isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 60 for v in self.coefficient_widths):
+            raise ValueError("coefficient widths must be integers in [1, 60]")
         if any(isinstance(v, bool) or not isinstance(v, int) or v < 1 for v in self.delta_limits):
             raise ValueError("delta limits must be positive integers")
         if not 0 <= self.dropped_phase_bits < self.output_fraction_bits:
