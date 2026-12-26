@@ -4,7 +4,12 @@ import random
 
 import pytest
 
-from evaluation.dqi_field import FIELD_ORDER, FIELD_SIZE
+from evaluation.dqi_field import (
+    DEFAULT_GF12_TABLES,
+    FIELD_ORDER,
+    FIELD_PRIMITIVE_ELEMENT,
+    FIELD_SIZE,
+)
 from evaluation.dqi_rs_model import (
     DqiRsModelError,
     berlekamp_massey,
@@ -95,3 +100,17 @@ def test_forney_rejects_locator_degree_position_and_input_mismatches():
         )
     with pytest.raises(ValueError, match="constant term"):
         compute_error_evaluator_polynomial(syndromes, (2, 1))
+
+
+def test_forney_preserves_full_syndrome_window_when_last_coordinate_is_zero():
+    second_magnitude = DEFAULT_GF12_TABLES.power(
+        FIELD_PRIMITIVE_ELEMENT, -70
+    )
+    errors = ((0, 1), (1, second_magnitude))
+    syndromes = syndrome_sequence(errors, syndrome_count=70, first_power=1)
+    assert syndromes[-1] == 0
+    assert any(syndromes[:-1])
+
+    decoded = decode_syndromes(syndromes, first_power=1)
+    assert set(decoded.error_terms()) == set(errors)
+    assert decoded.reconstructed_all_syndromes is True
