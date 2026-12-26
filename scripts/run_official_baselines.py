@@ -115,6 +115,16 @@ def run_baseline_audit(
             "Run python scripts/fetch_competition_assets.py first."
         )
     os.environ["Q_OPTIMUS_OFFICIAL_ROOT"] = str(official_root)
+    kickmix_path = Path(
+        os.environ.get("Q_OPTIMUS_KICKMIX_PATH", str(official_root / "kickmix"))
+    ).expanduser().resolve()
+    kickmix_library = kickmix_path / "kickmix.so"
+    if not kickmix_library.is_file():
+        raise FileNotFoundError(
+            f"KickMix native library is missing: {kickmix_library}. "
+            "Check Q_OPTIMUS_KICKMIX_PATH and the downloaded competition assets."
+        )
+    kickmix_sha256 = artifact_sha256(kickmix_library)
     verifier_adapter = adapter or VerifierAdapter()
     records: list[dict[str, Any]] = []
 
@@ -160,6 +170,8 @@ def run_baseline_audit(
             "reference_sha256": reference_hash,
             "verifier_path": str(verifier),
             "verifier_sha256": verifier_hash,
+            "kickmix_library": str(kickmix_library),
+            "kickmix_sha256": kickmix_sha256,
             "expected_historical_score": baseline.official_score,
             "observed_official_score": result.official_score,
             "score_ratio_reference_over_observed": (
@@ -187,6 +199,10 @@ def run_baseline_audit(
         "created_at": datetime.now(timezone.utc).isoformat(),
         "repository_revision": _git_revision(REPOSITORY_ROOT),
         "official_asset_root": str(official_root),
+        "kickmix_library": str(kickmix_library),
+        "kickmix_sha256": kickmix_sha256,
+        "python_version": sys.version.split()[0],
+        "platform": sys.platform,
         "authorization": "explicit CLI flag supplied",
         "all_passed": all(
             item["status"] == VerificationStatus.PASS.value
