@@ -5,6 +5,17 @@ You are the coding agent operating in this repository. Your task is to turn Q-OP
 ## Mission
 Maximize the official Kaggle portfolio score by generating smaller circuits that pass the official verifier for all three tasks: INVSQRT, DQI, and DFTHCSOS. Do not promise a win. Optimize based on measured official cost, not intuition.
 
+## Owner-set minimum score target
+
+The owner has set **38.315** as the minimum official Kaggle portfolio score target. Treat this as the combined geometric-mean score, not as a per-task multiplier or a projected score.
+
+- The product of the three reference-cost / candidate-cost ratios must be at least `56,247.922905875`.
+- Use `evaluation/target_budget.py` + `docs/TARGET_SCORE_38_315.md` to calculate task-specific cost ceilings from complete official-verifier measurements.
+- The equal-contribution cost caps based on the historical registry values are approximately 54,202.642 for INVSQRT, 637,856,285,624 for DQI, and 87,579,266.301 for DFTHCSOS. These are allocation examples, not mandatory independent thresholds.
+- Reproduce the reference costs with the current official verifier before treating the historical values as refreshed baselines.
+- Never report the target as achieved from model gates, structural proxies, projected costs, public-circuit claims, or a partial verifier run. Only a complete official portfolio result counts.
+
+
 Competition slug: `google-verifiable-quantum-circuit-compilation`
 Official page: https://www.kaggle.com/competitions/google-verifiable-quantum-circuit-compilation/
 Evaluation page: https://www.kaggle.com/competitions/google-verifiable-quantum-circuit-compilation/overview/evaluation
@@ -39,7 +50,7 @@ Read `docs/COMPETITION_FRONTIER_2026-12-26.md` before selecting an optimization 
 - Candidate generator is a stub (`UnimplementedCandidateGenerator`).
 - Phase 3 orchestrator is disabled by default.
 - MainAgent is not wired to run campaigns.
-- The current `main` candidate validator still has an older ten-`.kmb` / scalar-`.kmb` limitation; PR #6 proposes dynamic `.kmb`/`.kmx` validation and safe NPZ inspection. Check/merge only after tests.
+- Dynamic `.kmb`/`.kmx` candidate validation and flexible DFTHCSOS structure support were merged in PR #6; retain fail-closed behavior and verify against the official schema.
 - A first verified-only ZIP assembler now exists in `submission.portfolio`; its receipt is provenance metadata, not a cryptographic proof. The real trusted-verifier receipt writer, baseline-only archive validation, and clean end-to-end portfolio run remain outstanding.
 - Baseline values in YAML are historical; reproduce from official reference data and exact current verifier before making claims.
 - Repository may not include official/ verifier/reference/sample_submission assets. Check exact tree; acquire through Kaggle API if user credentials and competition access permit. Never invent paths.
