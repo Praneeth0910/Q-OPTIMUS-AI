@@ -132,7 +132,7 @@ def test_adapter_wsl_command_passes_official_and_kickmix_paths(tmp_path, monkeyp
     from evaluation.verifier_adapter import VerifierAdapter
 
     official = tmp_path / "official-assets"
-    kickmix = official / "kickmix" / "kickmix"
+    kickmix = official / "kickmix"
     kickmix.mkdir(parents=True)
     monkeypatch.setenv("Q_OPTIMUS_OFFICIAL_ROOT", str(official))
     monkeypatch.setenv("Q_OPTIMUS_KICKMIX_PATH", str(kickmix))
