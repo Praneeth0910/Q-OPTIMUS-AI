@@ -27,6 +27,7 @@ REQUIRED_ASSETS = (
     "kickmix/LICENSE.txt",
     "verifiers/LICENSE.txt",
     "verifiers/invsqrt/verify_submission_invsqrt.py",
+    "verifiers/invsqrt/nr_reference_circuit.py",
     "verifiers/dqi/verify_submission_dqi.py",
     "verifiers/dfthcsos/verify.py",
     "sample_submission/invsqrt.kmb",
