@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import numpy as np
@@ -182,7 +183,7 @@ def test_native_verifier_resolves_from_downloaded_official_asset_root(tmp_path, 
     assert Path(command[1]) == verifier
     env = VerifierAdapter()._native_environment()
     assert env["Q_OPTIMUS_OFFICIAL_ROOT"] == str(official_root.resolve())
-    assert str(official_root / "kickmix" / "kickmix") in env["PYTHONPATH"].split(os.pathsep)
+    assert str(official_root / "kickmix") in env["PYTHONPATH"].split(os.pathsep)
 
 
 def test_native_verifier_rejects_missing_official_asset_with_fetch_guidance(tmp_path, monkeypatch):
