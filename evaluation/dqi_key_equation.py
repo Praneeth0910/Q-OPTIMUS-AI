@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from evaluation.dqi_field import FIELD_ORDER, gf_inverse, validate_element
+from evaluation.dqi_field import gf_inverse, validate_element
 from evaluation.dqi_rs_model import (
     DqiRsModelError,
     find_error_positions,
