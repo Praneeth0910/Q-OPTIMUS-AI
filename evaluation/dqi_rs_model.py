@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from evaluation.dqi_field import (
     DEFAULT_GF12_TABLES,
     FIELD_ORDER,
-    FIELD_SIZE,
     FIELD_PRIMITIVE_ELEMENT,
     GF12LogTables,
     validate_element,
