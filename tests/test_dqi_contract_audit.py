@@ -116,3 +116,17 @@ def test_json_receipt_is_atomic_and_valid(tmp_path):
     }
     assert destination.read_text(encoding="utf-8").endswith("\n")
     assert not list(destination.parent.glob(".audit.json.*"))
+
+
+def test_local_file_resolver_rejects_symlinked_asset(tmp_path):
+    root = tmp_path / "assets"
+    (root / "verifiers/dqi").mkdir(parents=True)
+    external = tmp_path / "external.py"
+    external.write_text("not an official verifier", encoding="utf-8")
+    link = root / "verifiers/dqi/verify_submission_dqi.py"
+    try:
+        link.symlink_to(external)
+    except OSError:
+        pytest.skip("symlinks are unavailable")
+    with pytest.raises(DqiContractAuditError, match="symlink"):
+        _safe_local_file(root, "verifiers/dqi/verify_submission_dqi.py")
