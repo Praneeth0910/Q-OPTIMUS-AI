@@ -142,6 +142,7 @@ def _load_official_components(official_root: Path):
 def _load_source_bundle(
     factorization_path: Path,
     *,
+    source_brot: int,
     verifier: Any,
     math_module: Any,
 ) -> tuple[dict[str, np.ndarray], np.ndarray, np.ndarray, np.ndarray, Any]:
@@ -170,8 +171,14 @@ def _load_source_bundle(
         )
     if not np.issubdtype(source_words.dtype, np.integer) or np.any(source_words < 0):
         raise ValueError("angle_words must be a non-negative integer array")
-    if np.any(source_words >= (1 << 16)):
-        raise ValueError("source angle words exceed the supported 16-bit range")
+    if isinstance(source_brot, bool) or not isinstance(source_brot, int):
+        raise TypeError("source_brot must be an integer")
+    if not 1 <= source_brot <= 16:
+        raise ValueError("source_brot must be in [1, 16]")
+    if np.any(source_words >= (1 << source_brot)):
+        raise ValueError(
+            f"source angle words exceed the declared source_brot={source_brot}"
+        )
 
     edges = validate_givens_tree(
         params["tree_edges"],
@@ -180,8 +187,11 @@ def _load_source_bundle(
     inputs = verifier.load_inputs(path)
     # The source precision is supplied explicitly; never infer it from
     # angle_words because the table can contain zeros.
+    source_angles_over_pi = source_words.astype(np.float64) / float(
+        1 << (source_brot - 1)
+    )
     vectors = math_module.reconstruct_u_vectors(
-        source_words,
+        source_angles_over_pi,
         edges,
     )
     return params, source_words.astype(np.int64, copy=False), edges, vectors, inputs
@@ -377,6 +387,7 @@ def run_tree_sweep(
     factorization = factorization_path.expanduser().resolve(strict=True)
     params, source_words, source_tree, vectors, inputs = _load_source_bundle(
         factorization,
+        source_brot=source_brot,
         verifier=verifier,
         math_module=math_module,
     )
