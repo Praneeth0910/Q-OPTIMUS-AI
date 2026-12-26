@@ -65,7 +65,7 @@ def test_incomplete_download_is_never_promoted(tmp_path):
     project.mkdir()
     output = project / "data" / "competition"
     runner = _fake_runner_factory(
-        omit="verifiers/dqi/verify_submission_dqi.py"
+        omit="verifiers/invsqrt/nr_reference_circuit.py"
     )
 
     with pytest.raises(AssetFetchError, match="required official assets are missing"):
