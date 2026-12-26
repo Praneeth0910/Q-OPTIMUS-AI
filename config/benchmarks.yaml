@@ -2,7 +2,7 @@ benchmarks:
   INVSQRT:
     name: "INVSQRT"
     objective: "Reversible fixed-point inverse-square-root phasing"
-    verifier_path: "official/verifiers/invsqrt/verifiers/invsqrt/verify_submission_invsqrt.py"
+    verifier_path: "official/verifiers/invsqrt/verify_submission_invsqrt.py"
     candidate_structure: "single .kmb circuit artifact"
     baseline:
       reference_artifact: "official/reference/sample_submission/invsqrt.kmb"
