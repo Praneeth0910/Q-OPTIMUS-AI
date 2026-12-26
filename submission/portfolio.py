@@ -34,7 +34,7 @@ REQUIRED_DFTHCSOS_ARRAYS = (
     "tree_edges",
 )
 ANGLE_PATTERN = re.compile(r"^angle_k_(\d+)\.(kmb|kmx)$")
-SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$", re.IGNORECASE)
+SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
 
 class PortfolioBuildError(ValueError):
