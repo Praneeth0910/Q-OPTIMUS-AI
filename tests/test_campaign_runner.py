@@ -102,3 +102,16 @@ def test_campaign_records_only_runner_results(tmp_path: Path):
     assert report["all_passed"] is True
     assert report["records"][0]["official_score"] == 100.0
     assert json.loads((tmp_path / "report.json").read_text())["candidate_count"] == 1
+
+
+def test_campaign_refuses_to_overwrite_report_without_opt_in(tmp_path: Path):
+    path = _manifest(tmp_path, [_candidate()])
+    output = tmp_path / "report.json"
+    output.write_text('{"keep": true}', encoding="utf-8")
+    with pytest.raises(FileExistsError, match="Refusing to overwrite"):
+        run_campaign(
+            path, authorize=True, use_wsl=False,
+            runtime_dir=tmp_path / "runtime", output_path=output,
+            runner=object(),
+        )
+    assert json.loads(output.read_text()) == {"keep": True}
