@@ -86,7 +86,12 @@ def _load_official_reference_helper(official_root: Path) -> tuple[ModuleType, Pa
             f"Could not create an import specification for {helper_path}"
         )
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(spec.name, None)
+        raise
     required = ("_normalize", "_denormalize", "_add_row")
     missing = [name for name in required if not callable(getattr(module, name, None))]
     if missing:
@@ -100,15 +105,18 @@ def _load_official_reference_helper(official_root: Path) -> tuple[ModuleType, Pa
 def _load_kickmix(official_root: Path):
     """Import KickMix from the official asset tree or an explicitly configured path."""
     configured = os.environ.get("Q_OPTIMUS_KICKMIX_PATH")
-    candidates = [
-        Path(configured).expanduser() if configured else None,
-        official_root / "kickmix",
-    ]
-    for candidate in candidates:
-        if candidate is not None:
-            resolved = candidate.resolve()
-            if resolved.is_dir() and str(resolved) not in sys.path:
-                sys.path.insert(0, str(resolved))
+    if configured:
+        configured_path = Path(configured).expanduser().resolve()
+        if not configured_path.is_dir():
+            raise FileNotFoundError(
+                f"Q_OPTIMUS_KICKMIX_PATH is not a directory: {configured_path}"
+            )
+        if str(configured_path) not in sys.path:
+            sys.path.insert(0, str(configured_path))
+    else:
+        default_path = (official_root / "kickmix").resolve()
+        if default_path.is_dir() and str(default_path) not in sys.path:
+            sys.path.insert(0, str(default_path))
     try:
         import kickmix as km
     except ImportError as exc:
@@ -384,7 +392,11 @@ def build_invsqrt_candidate(
     metrics = {
         "qubits": int(circuit.num_qubits),
         "toffoli_like_operations": int(stats.num_toffoli_like),
-        "rotation_operations": int(getattr(stats, "num_angle_ops", 0)),
+        "rotation_operations": (
+            int(stats.num_angle_ops)
+            if hasattr(stats, "num_angle_ops")
+            else None
+        ),
         "model_maximum_error_over_tolerance": model_result.maximum_ratio,
         "model_worst_x": model_result.worst_x,
         "model_inputs_checked": model_result.valid_inputs,
@@ -423,6 +435,10 @@ def build_invsqrt_candidate(
                 REFERENCE_HELPER_RELATIVE.as_posix()
             ),
             "official_reference_helper_sha256": _sha256(helper_path),
+            "builder_source_sha256": _sha256(Path(__file__)),
+            "model_source_sha256": _sha256(
+                Path(__file__).with_name("invsqrt_model.py")
+            ),
             "kickmix_module": str(getattr(km, "__file__", "")),
             "kickmix_version": getattr(km, "__version__", None),
             "official_verifier_run": False,
