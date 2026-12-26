@@ -28,7 +28,10 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_ROOT = REPOSITORY_ROOT / ".runtime"
 VERIFIER_ENVIRONMENT_FILE = REPOSITORY_ROOT / "config" / "verifier-environment.txt"
 APPROVED_WSL_PYTHON_FALLBACK = (
-    "/home/praneeth_0910/projects/q-optimus-quantum/.venv-kickmix/bin/python"
+    "/opt/q-optimus/.venv-kickmix/bin/python"
+)
+DEFAULT_OFFICIAL_ROOT = (
+    REPOSITORY_ROOT / "data" / "google-verifiable-quantum-circuit-compilation"
 )
 
 
@@ -412,8 +415,19 @@ class VerifierAdapter:
     def _wsl_command(self, pid_file: Path) -> tuple[str, ...]:
         """Build the production WSL runner command."""
         runner_path = _wsl_runner_path()
+        official_root = Path(
+            os.environ.get("Q_OPTIMUS_OFFICIAL_ROOT", str(DEFAULT_OFFICIAL_ROOT))
+        ).expanduser().resolve()
+        kickmix_path = Path(
+            os.environ.get(
+                "Q_OPTIMUS_KICKMIX_PATH",
+                str(official_root / "kickmix" / "kickmix"),
+            )
+        ).expanduser().resolve()
         env_vars = [
-            "PYTHONPATH=/home/praneeth_0910/projects/q-optimus-quantum/official/kickmix/kickmix",
+            f"PYTHONPATH={_to_wsl_path(kickmix_path)}",
+            f"Q_OPTIMUS_OFFICIAL_ROOT={_to_wsl_path(official_root)}",
+            f"Q_OPTIMUS_KICKMIX_PATH={_to_wsl_path(kickmix_path)}",
             f"Q_OPTIMUS_WSL_PID_FILE={_to_wsl_path(pid_file)}",
         ]
         app_root_override = os.environ.get("Q_OPTIMUS_APP_ROOT")
