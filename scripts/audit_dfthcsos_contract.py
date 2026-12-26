@@ -82,7 +82,8 @@ CONTRACT_MARKERS: dict[str, tuple[str, ...]] = {
         "def heuristic_costs(",
     ),
     "verifiers/dfthcsos/SCORING_README.md": (
-        "H1_I and Hsym_lower are ignored",
+        "submitted",
+        "are ignored",
         "Lambda > 49.0",
         "E_gap > 3.914898",
         "angle_k_0.kmb",
