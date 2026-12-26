@@ -11,6 +11,7 @@ from typing import Any, Sequence
 from evaluation.dqi_gf4_multiplier import (
     BilinearTerm,
     compose_terms_to_polynomial_basis,
+    terms_mul4096_gf4,
 )
 
 
@@ -28,11 +29,8 @@ class KickMixGf4MultiplierEmitter:
         degree = getattr(field, "degree", None)
         if degree is not None and int(degree) != 12:
             raise ValueError(f"GF(4^6) multiplier requires degree 12, got {degree}")
-        self._terms: tuple[BilinearTerm, ...] = compose_terms_to_polynomial_basis(
-            __import__(
-                "evaluation.dqi_gf4_multiplier",
-                fromlist=["terms_mul4096_gf4"],
-            ).terms_mul4096_gf4()
+        self._terms: tuple[BilinearTerm, ...] = (
+            compose_terms_to_polynomial_basis(terms_mul4096_gf4())
         )
         if len(self._terms) != 42:
             raise DqiKickMixMultiplierError(
