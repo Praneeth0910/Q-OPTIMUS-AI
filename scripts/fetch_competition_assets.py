@@ -29,6 +29,7 @@ REQUIRED_ASSETS = (
     "verifiers/invsqrt/verify_submission_invsqrt.py",
     "verifiers/invsqrt/nr_reference_circuit.py",
     "verifiers/dqi/verify_submission_dqi.py",
+    "verifiers/dfthcsos/__init__.py",
     "verifiers/dfthcsos/verify.py",
     "verifiers/dfthcsos/SCORING_README.md",
     "verifiers/dfthcsos/FeMoCo76o113e.fixed_shifts.npz",
