@@ -168,7 +168,7 @@ class VerifierAdapter:
         kickmix_path = Path(
             os.environ.get(
                 "Q_OPTIMUS_KICKMIX_PATH",
-                str(official_root / "kickmix" / "kickmix"),
+                str(official_root / "kickmix"),
             )
         ).expanduser().resolve()
         existing = env.get("PYTHONPATH")
