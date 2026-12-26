@@ -13,10 +13,9 @@ import json
 import os
 import re
 import sys
-from collections import Counter
+import tempfile
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation, localcontext
-import tempfile
 from pathlib import Path
 from typing import Sequence
 
@@ -24,7 +23,7 @@ _GATE_LINE = re.compile(r"^(?P<indent>[ \t]*)(?P<body>[^#]*?)(?P<comment>[ \t]+#
 _NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
 _QUBIT = re.compile(r"^q[0-9]+$")
 _BIT = re.compile(r"^b[0-9]+$")
-_EXPONENT = re.compile(r"^[+-]?[0-9]+\\.[0-9]+$")
+_EXPONENT = re.compile(r"^[+-]?[0-9]+\.[0-9]+$")
 _SELF_INVERSE = {"X", "CX", "CCX", "SWAP", "CSWAP", "Z", "CZ", "CCZ"}
 _ARITY = {
     "X": 1, "CX": 2, "CCX": 3, "SWAP": 2, "CSWAP": 3,
@@ -141,7 +140,7 @@ def optimize_lines(lines: Sequence[str]) -> tuple[list[str], dict[str, int]]:
         following = _parse_gate_line(lines[index + 1]) if index + 1 < len(lines) else None
         if current is not None and following is not None:
             indent, tokens, ending = current
-            next_indent, next_tokens, next_ending = following
+            _, next_tokens, next_ending = following
             if tokens[0] in _SELF_INVERSE and tokens == next_tokens:
                 stats["removed_self_inverse_pairs"] += 1
                 index += 2
