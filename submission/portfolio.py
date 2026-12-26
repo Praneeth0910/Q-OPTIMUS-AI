@@ -336,7 +336,7 @@ def _validate_reference_costs(
     if reference_costs is None:
         return None
     normalized = {key.upper(): float(value) for key, value in reference_costs.items()}
-    if len(normalized) != len(TASKS) or set(normalized) != set(TASKS):
+    if len(reference_costs) != len(TASKS) or set(normalized) != set(TASKS):
         raise PortfolioBuildError(
             "reference_costs must provide exactly INVSQRT, DQI, and DFTHCSOS"
         )
@@ -390,7 +390,6 @@ def assemble_submission(
     if requested_output_path.is_symlink():
         raise PortfolioBuildError("Output archive must not be a symlink")
     output_path = requested_output_path.resolve()
-    output_path.parent.mkdir(parents=True, exist_ok=True)
     report_path = output_path.with_suffix(output_path.suffix + ".manifest.json")
     if output_path.exists() and not overwrite:
         raise FileExistsError(
@@ -402,7 +401,8 @@ def assemble_submission(
         )
 
     # Avoid writing the archive inside an input directory: doing so would mutate
-    # the content whose hash was just checked.
+    # the content whose hash was just checked. Check before mkdir to avoid changing
+    # a candidate if the caller accidentally chooses a nested output path.
     for task, manifest in manifests.items():
         source = manifest.artifact_path.resolve()
         try:
@@ -412,6 +412,7 @@ def assemble_submission(
         raise PortfolioBuildError(
             f"Output directory must be outside the {task} candidate artifact"
         )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
 
     staging_fd, staging_name = tempfile.mkstemp(
         prefix=f".{output_path.name}.", suffix=".tmp", dir=output_path.parent
