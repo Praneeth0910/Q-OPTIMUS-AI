@@ -1,0 +1,31 @@
+# INVSQRT exact integer model
+
+This is the first numerical research gate for the INVSQRT task. It implements a table-driven, piecewise-polynomial fixed-point model and compares its phase against the integer reference over the complete valid input domain.
+
+## Provenance
+
+The model is adapted from the model-only portions of María Pérez Schmit's MIT-licensed [verifiable-quantum-compilation](https://github.com/MaricelPS/verifiable-quantum-compilation) project, particularly `invsqrt/invsqrt_poly.py`. The original license is retained in `licenses/INVSQRT_MODEL_MIT_LICENSE.txt`. This adaptation does not include the upstream circuit builder or verifier assets.
+
+## What it does
+
+- Defines a parameterized polynomial design (address precision, degree, coefficient widths, Horner delta limits, phase-bit truncation, bias, and normalization mode).
+- Fits per-segment Chebyshev polynomials, converts them to power coefficients, and quantizes them to integer registers.
+- Reproduces the fixed-point Horner arithmetic with integer shifts and subtraction.
+- Computes the target phase and tolerance with integer square roots and 64-bit phase units.
+- Evaluates all **3,133,452** valid inputs in bounded chunks, reporting the worst error/tolerance ratio and its input.
+
+## Run the exhaustive numerical gate
+
+```bash
+python -m pytest tests/test_invsqrt_model.py -q
+python -m evaluation.invsqrt_model_cli --acceptance-margin 0.985
+```
+
+A model result below 0.985 is only a numerical-model acceptance gate. It is not a generated circuit, a KickMix fuzz result, or an official verifier PASS. Do not register it as a verified candidate or include it in the submission portfolio.
+
+## Research next steps
+
+1. Reproduce the documented upstream seed result with the exact current competition verifier and immutable artifact hashes.
+2. Search widths, delta limits, coefficient bias and phase truncation against the exhaustive integer model.
+3. Only then implement the reversible arithmetic/QROM circuit builder for a selected design.
+4. Fuzz the generated circuit, then run the official verifier and compare the official cost to the reproduced baseline.
