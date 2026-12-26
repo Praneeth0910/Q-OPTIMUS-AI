@@ -137,6 +137,9 @@ def evaluate_dqi_cost(
     ):
         raise ValueError("mean_toffoli_count must be finite and positive")
 
+    verified_shots = _validate_count(verified_shots, name="verified_shots")
+    if verified_shots <= 0:
+        raise ValueError("verified_shots must be positive")
     total_errors = value_errors + phase_errors
     if total_errors > verified_shots:
         raise ValueError("total errors cannot exceed verified_shots")
