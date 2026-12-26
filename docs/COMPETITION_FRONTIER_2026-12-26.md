@@ -8,14 +8,18 @@ This document turns public, dated competition evidence into concrete hypotheses 
 
 ## 1. Competition clock
 
-The official Kaggle timeline lists:
-- **4 January 2027:** Longest Leader Prize period ends. Qualifying notebook(s) and any datasets used must be public by this deadline and remain public through the competition.
-- **13 January 2027:** Entry deadline and team-merger deadline. The competing Kaggle account must have accepted the rules by this date.
+The official Kaggle pages currently contain a timeline discrepancy:
+- The current `/overview/timeline` endpoint lists **13 January 2027** as the entry and team-merger deadline, and **20 January 2027** as both the final submission deadline and the Longest Leader Prize Deadline. It says qualifying notebooks and datasets must be made public after the deadline.
+- An older overview snapshot lists **4 January 2027** as the Longest Leader cutoff.
+- **13 January 2027:** Accept the Rules and complete team formation/merger before this deadline.
 - **20 January 2027:** Final submission deadline.
+
+Use the current official Timeline and Rules pages as the source of truth and re-check before publishing. Do not rely on cached or older overview text for Longest Leader eligibility.
 
 The mid-competition milestone deadline (20 November 2026) has passed. For a new entrant, prioritize eligibility and the final leaderboard; only pursue the Longest Leader prize if an actual, reproducible top entry can be produced and published in time.
 
-Official timeline: https://www.kaggle.com/competitions/google-verifiable-quantum-circuit-compilation/overview/timeline
+Official current timeline: https://www.kaggle.com/competitions/google-verifiable-quantum-circuit-compilation/overview/timeline
+Official older overview snapshot (date discrepancy): https://www.kaggle.com/competitions/google-verifiable-quantum-circuit-compilation/
 
 ## 2. Current public frontier (dated evidence)
 
