@@ -13,6 +13,7 @@ import json
 import os
 import sys
 import tempfile
+import uuid
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -270,11 +271,11 @@ def run_precision_sweep(
     *,
     official_root: Path | None = None,
     source_brot: int = 12,
-    brot_values: Sequence[int] = (7, 8, 9, 10, 11, 12),
-    batch_sizes: Sequence[int] = (4, 6, 8, 10, 12, 15),
+    brot_values: Sequence[int] = (7, 9, 12),
+    batch_sizes: Sequence[int] = (4, 8, 12, 15),
     authorize_official_verification: bool = False,
     max_official_candidates: int = 3,
-    max_designs: int = 36,
+    max_designs: int = 24,
     shots_per_address: int = 64,
     salts: Sequence[str] = ("",),
     file_format: str = "kmb",
@@ -359,7 +360,11 @@ def run_precision_sweep(
     if authorize_official_verification:
         runtime_root = runtime_dir.expanduser().resolve()
         runtime_root.mkdir(parents=True, exist_ok=True)
-        run_stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        run_stamp = (
+            datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            + "-"
+            + uuid.uuid4().hex[:8]
+        )
         run_root = runtime_root / run_stamp
         run_root.mkdir(parents=True, exist_ok=False)
         selected = eligible[:max_official_candidates]
@@ -482,13 +487,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--official-root", type=Path, default=None)
     parser.add_argument("--source-brot", type=int, default=12)
-    parser.add_argument("--brot-values", type=int, nargs="+", default=list(range(7, 13)))
+    parser.add_argument("--brot-values", type=int, nargs="+", default=[7, 9, 12])
     parser.add_argument(
-        "--batch-sizes", type=int, nargs="+", default=[4, 6, 8, 10, 12, 15]
+        "--batch-sizes", type=int, nargs="+", default=[4, 8, 12, 15]
     )
     parser.add_argument("--authorize-official-verification", action="store_true")
     parser.add_argument("--max-official-candidates", type=int, default=3)
-    parser.add_argument("--max-designs", type=int, default=36)
+    parser.add_argument("--max-designs", type=int, default=24)
     parser.add_argument("--shots-per-address", type=int, default=64)
     parser.add_argument("--salt", action="append", dest="salts")
     parser.add_argument("--format", choices=("kmb", "kmx"), default="kmb")
