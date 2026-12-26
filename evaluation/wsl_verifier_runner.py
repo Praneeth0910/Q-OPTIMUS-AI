@@ -56,10 +56,13 @@ def _resolve_application_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
+DEFAULT_OFFICIAL_ROOT = _REPOSITORY_ROOT / "data" / "google-verifiable-quantum-circuit-compilation"
 OFFICIAL_ROOT = Path(
-    "/home/praneeth_0910/projects/q-optimus-quantum/official"
-).resolve()
-KICKMIX_PATH = OFFICIAL_ROOT / "kickmix" / "kickmix"
+    os.environ.get("Q_OPTIMUS_OFFICIAL_ROOT", str(DEFAULT_OFFICIAL_ROOT))
+).expanduser().resolve()
+KICKMIX_PATH = Path(
+    os.environ.get("Q_OPTIMUS_KICKMIX_PATH", str(OFFICIAL_ROOT / "kickmix" / "kickmix"))
+).expanduser().resolve()
 APPLICATION_ROOT = _resolve_application_root()
 DQI_LOCK_PATH = Path("/tmp/q-optimus-ai-dqi-verifier.lock")
 DEFAULT_LOCK_TIMEOUT_SECONDS = 30.0
@@ -109,8 +112,8 @@ def _validate_request(request: dict[str, Any]) -> tuple[str, Path, tuple[str, ..
     candidate_path = Path(candidate).resolve()
     app_root = _resolve_application_root() if "Q_OPTIMUS_APP_ROOT" in os.environ else APPLICATION_ROOT
     allowed = _is_within(candidate_path, app_root) or _is_within(
-        candidate_path, OFFICIAL_ROOT / "reference"
-    )
+        candidate_path, OFFICIAL_ROOT / "sample_submission"
+    ) or _is_within(candidate_path, OFFICIAL_ROOT / "reference")
     if not allowed:
         raise RunnerInputError("candidate_artifact is outside the approved roots")
     if not candidate_path.exists():
