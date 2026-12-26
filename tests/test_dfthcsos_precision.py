@@ -68,3 +68,10 @@ def test_angle_word_shape_is_checked_against_official_rows_and_angles():
         validate_angle_word_shape(
             words, expected_rows=3976, expected_angles=74
         )
+
+
+def test_values_rounded_to_full_turn_wrap_to_zero():
+    words = np.asarray([[4095]], dtype=np.int64)
+    assert quantize_angle_words(
+        words, source_brot=12, target_brot=7
+    ).tolist() == [[0]]
