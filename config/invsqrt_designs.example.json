@@ -1,0 +1,31 @@
+{
+  "designs": [
+    {
+      "name": "seed",
+      "parameters": {
+        "address_bits": 9,
+        "degree": 2,
+        "coefficient_widths": [30, 22, 13],
+        "delta_limits": [20, 20]
+      }
+    },
+    {
+      "name": "more-address-precision",
+      "parameters": {
+        "address_bits": 10,
+        "degree": 2,
+        "coefficient_widths": [30, 22, 13],
+        "delta_limits": [20, 20]
+      }
+    },
+    {
+      "name": "wider-coefficients",
+      "parameters": {
+        "address_bits": 9,
+        "degree": 2,
+        "coefficient_widths": [32, 24, 14],
+        "delta_limits": [20, 20]
+      }
+    }
+  ]
+}
