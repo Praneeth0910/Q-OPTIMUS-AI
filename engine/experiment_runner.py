@@ -39,6 +39,8 @@ class ExperimentRunner:
         verifier_root: Path,
         strategy: str,
         source_revision: str | None = None,
+        parameters: dict[str, object] | None = None,
+        random_seed: int | None = None,
         timeout_seconds: float = 3600,
         authorized: bool = False,
         use_wsl_runner: bool | None = None,
@@ -51,6 +53,8 @@ class ExperimentRunner:
             circuit_sha256=validation.artifact_sha256,
             strategy=strategy,
             source_revision=source_revision,
+            parameters=parameters or {},
+            random_seed=random_seed,
             verification_status=(
                 "VERIFICATION_PENDING"
                 if validation.status is CandidateStatus.STRUCTURALLY_VALID
