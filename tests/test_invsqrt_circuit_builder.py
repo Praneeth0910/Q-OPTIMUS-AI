@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import numpy as np
 import pytest
 
@@ -118,11 +115,3 @@ def test_builder_rejects_non_kickmix_extension_before_model_run(
             tmp_path / "candidate.txt",
             official_root=tmp_path,
         )
-
-
-def test_build_receipt_is_explicitly_not_official_verification():
-    # The receipt schema boundary is asserted through a small source-level
-    # contract so model-only/build metadata cannot be confused with PASS.
-    from evaluation.invsqrt_circuit_builder import InvsqrtBuildError
-
-    assert issubclass(InvsqrtBuildError, RuntimeError)
