@@ -3,7 +3,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
-import pytest
 
 from benchmarks.registry import get_baseline, list_benchmarks
 from engine.candidate_validator import CandidateStatus, validate_candidate
@@ -69,6 +68,22 @@ def test_candidate_validator_rejects_dfthcsos_angle_index_gap(tmp_path):
     assert result.status is CandidateStatus.ERROR
     assert any("contiguous" in error for error in result.errors)
     assert result.artifact_sha256 is None
+
+
+def test_candidate_validator_rejects_duplicate_dfthcsos_angle_index(tmp_path):
+    artifact = _write_valid_dfthcsos(tmp_path / "duplicate", indices=(0,))
+    (artifact / "angle_k_0.kmx").write_bytes(b"duplicate circuit")
+    result = validate_candidate("DFTHCSOS", "candidate-duplicate", artifact)
+    assert result.status is CandidateStatus.ERROR
+    assert any("Duplicate ANGLE circuit index" in error for error in result.errors)
+
+
+def test_candidate_validator_rejects_unexpected_dfthcsos_file(tmp_path):
+    artifact = _write_valid_dfthcsos(tmp_path / "unexpected", indices=(0,))
+    (artifact / "README.txt").write_text("unexpected payload", encoding="utf-8")
+    result = validate_candidate("DFTHCSOS", "candidate-unexpected", artifact)
+    assert result.status is CandidateStatus.ERROR
+    assert any("Unexpected item" in error for error in result.errors)
 
 
 def test_candidate_validator_rejects_missing_npz_arrays(tmp_path):
