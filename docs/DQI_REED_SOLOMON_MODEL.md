@@ -34,9 +34,12 @@ remains the integration source of truth.
    locations and nonzero magnitudes.
 2. Run Berlekamp-Massey to recover the minimal connection/locator polynomial.
 3. Search the 4,095 nonzero evaluation points for inverse-location roots.
-4. Recover magnitudes by solving the first L Vandermonde equations over
-   GF(2^12).
-5. Reconstruct every supplied syndrome and reject any result that does not
+4. Form the truncated error evaluator Omega = S * Lambda mod z^n and recover
+   magnitudes with Forney's formula Omega(root) / Lambda'(root), including the
+   first-power offset correction for alternate fixtures.
+5. Retain a separate Vandermonde/Gauss-Jordan solver as an independent
+   classical cross-check.
+6. Reconstruct every supplied syndrome and reject any result that does not
    match the complete input sequence.
 
 The module also computes the DQI phase parity from a decoded error word and
