@@ -9,9 +9,9 @@ Competition slug: `google-verifiable-quantum-circuit-compilation`
 Official page: https://www.kaggle.com/competitions/google-verifiable-quantum-circuit-compilation/
 Evaluation page: https://www.kaggle.com/competitions/google-verifiable-quantum-circuit-compilation/overview/evaluation
 Key dates (re-check the official timeline before acting):
-- 2027-01-04 23:59 UTC: Longest Leader prize period closes; qualifying notebook and datasets must be public by this deadline.
 - 2027-01-13 23:59 UTC: entry and team-merger deadline; accept the Rules before this date.
-- 2027-01-20 23:59 UTC: final submission deadline.
+- 2027-01-20 23:59 UTC: final submission deadline. The current official Timeline endpoint also labels this as the Longest Leader Prize Deadline and says qualifying notebooks/datasets are to be made public after the deadline.
+- Date discrepancy: an older Kaggle Overview snapshot still says 2027-01-04 for the Longest Leader cutoff. Treat the current Timeline/Rules page as authoritative and re-check immediately before publishing; do not rely on the older 4 January text.
 
 Read `docs/COMPETITION_FRONTIER_2026-12-26.md` before selecting an optimization task. A third-party research snapshot dated 2026-12-26 reports a public leader at 37.99796; treat that as a dated external reference, not an official API read.
 
@@ -39,8 +39,8 @@ Read `docs/COMPETITION_FRONTIER_2026-12-26.md` before selecting an optimization 
 - Candidate generator is a stub (`UnimplementedCandidateGenerator`).
 - Phase 3 orchestrator is disabled by default.
 - MainAgent is not wired to run campaigns.
-- Validator hardcodes ten DFTHCSOS `.kmb` angle circuits and scalar `.kmb` only; update only after checking exact official verifier/data contract.
-- No completed portfolio ZIP assembler.
+- The current `main` candidate validator still has an older ten-`.kmb` / scalar-`.kmb` limitation; PR #6 proposes dynamic `.kmb`/`.kmx` validation and safe NPZ inspection. Check/merge only after tests.
+- A first verified-only ZIP assembler now exists in `submission.portfolio`; its receipt is provenance metadata, not a cryptographic proof. The real trusted-verifier receipt writer, baseline-only archive validation, and clean end-to-end portfolio run remain outstanding.
 - Baseline values in YAML are historical; reproduce from official reference data and exact current verifier before making claims.
 - Repository may not include official/ verifier/reference/sample_submission assets. Check exact tree; acquire through Kaggle API if user credentials and competition access permit. Never invent paths.
 - GitHub Issues are disabled; use the active PR/branch documentation for tracking, not attempts to create issues.
