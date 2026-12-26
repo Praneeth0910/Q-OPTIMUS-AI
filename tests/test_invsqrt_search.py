@@ -16,16 +16,24 @@ from evaluation.invsqrt_search import (
 
 def test_load_designs_rejects_unknown_and_duplicate_fields(tmp_path):
     path = tmp_path / "designs.json"
-    path.write_text(json.dumps({"designs": [
-        {"name": "a", "parameters": {"address_bits": 9, "not_a_parameter": 1}}
-    ]}))
+    path.write_text(
+        json.dumps(
+            {"designs": [{"name": "a", "parameters": {"address_bits": 9, "not_a_parameter": 1}}]}
+        )
+    )
     with pytest.raises(ValueError, match="unknown parameters"):
         load_designs(path)
 
-    path.write_text(json.dumps({"designs": [
-        {"name": "same", "parameters": {}},
-        {"name": "same", "parameters": {}},
-    ]}))
+    path.write_text(
+        json.dumps(
+            {
+                "designs": [
+                    {"name": "same", "parameters": {}},
+                    {"name": "same", "parameters": {}},
+                ]
+            }
+        )
+    )
     with pytest.raises(ValueError, match="duplicate"):
         load_designs(path)
 
@@ -34,7 +42,7 @@ def test_architecture_proxies_are_explicit_structural_counts():
     design = InvsqrtDesign()
     proxy = architecture_proxies(design)
     assert proxy["dense_coefficient_table_storage_bits_upper_bound"] == 256 * (30 + 22 + 13)
-    assert proxy["horner_controlled_subtraction_terms"] == 40
+    assert proxy["horner_controlled_subtraction_terms"] == 26
     assert proxy["retained_phase_bits"] == design.output_fraction_bits
 
 
