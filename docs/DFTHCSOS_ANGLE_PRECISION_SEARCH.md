@@ -24,6 +24,12 @@ Lambda >49.0, E_gap >3.914898 Ha, and valid lambda_eff domain.
 
 ## Model-only and official modes
 
+The bounded default grid is brot = 7, 9, 12 crossed with QROM batch sizes
+J = 4, 8, 12, 15 (12 total designs). The script releases each built family
+before building the next and caps the grid with --max-designs. It rebuilds
+only the top few candidates for official verification, rather than retaining
+all circuit families in memory.
+
 Default mode:
 - loads the factorization and angle_words table from the official sample or
   owner-supplied NPZ;
