@@ -60,5 +60,5 @@ def test_full_domain_runner_reports_all_inputs_and_margin():
     result = evaluate_full_domain(InvsqrtDesign(), chunk_size=250_000)
     assert result.valid_inputs == MAX_X
     assert 1 <= result.worst_x <= MAX_X
-    assert result.maximum_ratio >= 0
-    assert result.passed_model_gate == (result.maximum_ratio < 0.985)
+    assert result.maximum_ratio < 0.985
+    assert result.passed_model_gate is True
