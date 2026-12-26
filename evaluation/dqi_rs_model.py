@@ -1,9 +1,9 @@
 """Classical Reed-Solomon power-syndrome model for DQI research.
 
-This module fixes an explicit teaching/model convention:
-S_j = sum(error_value_i * alpha**(position_i * j)).
+This module models the DQI syndrome convention:
+S_i = sum_j e_j * alpha**((i + 1) * j).
 It implements Berlekamp-Massey, locator root search and error-magnitude
-recovery for that convention. It is not a port of the official DQI verifier.
+recovery. It does not synthesize a reversible circuit or replace the verifier.
 """
 from __future__ import annotations
 
@@ -109,6 +109,40 @@ def syndrome_sequence(
             contribution = tables.multiply(contribution, evaluation_point)
 
     return tuple(accumulated)
+
+
+def measurement_phase_parity(
+    errors: Iterable[tuple[int, int]],
+    measurement_masks: Iterable[int],
+) -> int:
+    """Return sum_j popcount(error_j AND M_j) modulo two.
+
+    The mask sequence has one 12-bit field-element word for each of the
+    4,095 codeword positions, matching the DQI classical-record shape.
+    """
+    masks = tuple(
+        validate_element(mask, name="measurement mask")
+        for mask in measurement_masks
+    )
+    if len(masks) != FIELD_ORDER:
+        raise ValueError(
+            f"measurement_masks must contain exactly {FIELD_ORDER} entries"
+        )
+
+    parity = 0
+    seen_positions: set[int] = set()
+    for term in errors:
+        if not isinstance(term, (tuple, list)) or len(term) != 2:
+            raise ValueError("each error term must be a (position, magnitude) pair")
+        position = _validate_position(term[0])
+        magnitude = validate_element(term[1], name="error magnitude")
+        if magnitude == 0:
+            raise ValueError("error magnitudes must be nonzero")
+        if position in seen_positions:
+            raise ValueError(f"duplicate error position: {position}")
+        seen_positions.add(position)
+        parity ^= (magnitude & masks[position]).bit_count() & 1
+    return parity
 
 
 def berlekamp_massey(
