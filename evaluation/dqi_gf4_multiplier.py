@@ -188,124 +188,145 @@ def _parity(mask: int, value: int) -> int:
 
 @lru_cache(maxsize=1)
 def terms_mul4096_gf4() -> tuple[BilinearTerm, ...]:
-    """Return 42 GF(2)-bilinear terms for the tower-field GF(2^12) product.
+    """Return an exact 42-AND GF(2^12) multiplier from a rank-14 CRT split.
 
-    A term (x_mask,y_mask,out_mask) contributes
-    parity(x_mask & x) AND parity(y_mask & y) to every output bit selected by
-    out_mask. The 144 basis-pair equations solve all output masks exactly.
+    The 14 GF(4) multiplication points are four field evaluations, one leading
+    coefficient, and three irreducible quadratic remainders. There are six
+    irreducible monic quadratics over GF(4); we test their 20 triples and retain
+    only a split whose 42 Boolean terms satisfy the full basis-pair identity.
     """
-    omega, coordinates, _ = _setup_gf4_coordinates()
-    del omega  # coordinate setup has already validated the GF(4) subfield
+    from itertools import combinations
 
-    functionals: list[tuple[Callable[[int], int], Callable[[int], int]]] = []
+    _, coordinates, _ = _setup_gf4_coordinates()
+    quadratics = _irreducible_quadratics()
+    if len(quadratics) != 6:
+        raise ArithmeticError("GF(4) must have six irreducible monic quadratics")
 
-    # Evaluation at the four GF(4) roots 0, 1, w, w^2.
-    for root in (0, 1, 2, 3):
-        function = lambda value, root=root: _evaluate_gf4_polynomial(
-            coordinates(value), root
-        )
-        functionals.append((function, function))
+    # Exact equations for the bilinear target product on all basis pairs.
+    basis_pairs = tuple(
+        (1 << left_bit, 1 << right_bit)
+        for left_bit in range(FIELD_DEGREE)
+        for right_bit in range(FIELD_DEGREE)
+    )
+    products = tuple(
+        gf4096_multiply(left, right) for left, right in basis_pairs
+    )
 
-    # Leading coefficient functional.
-    leading = lambda value: coordinates(value)[5]
-    functionals.append((leading, leading))
+    failures = []
+    for quadratic_split in combinations(quadratics, 3):
+        functionals: list[Callable[[int], int]] = []
 
-    # Remainder coordinates for each irreducible quadratic; there are six
-    # such quadratics and three Boolean ANDs per GF(4) product.
-    for linear, constant in _irreducible_quadratics():
-        def coefficient_zero(value, linear=linear, constant=constant):
-            return _polynomial_remainder_quadratic(
-                coordinates(value), linear, constant
-            )[0]
-
-        def coefficient_one(value, linear=linear, constant=constant):
-            return _polynomial_remainder_quadratic(
-                coordinates(value), linear, constant
-            )[1]
-
-        def coefficient_sum(value, linear=linear, constant=constant):
-            zero, one = _polynomial_remainder_quadratic(
-                coordinates(value), linear, constant
-            )
-            return zero ^ one
-
-        functionals.extend(
-            (
-                (coefficient_zero, coefficient_zero),
-                (coefficient_one, coefficient_one),
-                (coefficient_sum, coefficient_sum),
-            )
-        )
-
-    if len(functionals) != 14:
-        raise ArithmeticError("GF(4^6) CRT decomposition did not produce 14 functionals")
-
-    forms: list[tuple[int, int]] = []
-    for x_function, y_function in functionals:
-        for selector in (0, 1, 2):
-            x_mask = 0
-            y_mask = 0
-            for bit_index in range(FIELD_DEGREE):
-                x_value = x_function(1 << bit_index)
-                y_value = y_function(1 << bit_index)
-                x_bit = (
-                    x_value & 1
-                    if selector == 0
-                    else (x_value >> 1) & 1
-                    if selector == 1
-                    else (x_value ^ (x_value >> 1)) & 1
+        # Four linear factors over GF(4).
+        for root in (0, 1, 2, 3):
+            functionals.append(
+                lambda value, root=root: _evaluate_gf4_polynomial(
+                    coordinates(value), root
                 )
-                y_bit = (
-                    y_value & 1
-                    if selector == 0
-                    else (y_value >> 1) & 1
-                    if selector == 1
-                    else (y_value ^ (y_value >> 1)) & 1
+            )
+
+        # The leading coefficient supplies the degree-six point at infinity.
+        functionals.append(lambda value: coordinates(value)[5])
+
+        # Three irreducible quadratic factors; each contributes two GF(4)
+        # remainder coordinates and their sum for a Karatsuba product.
+        for linear, constant in quadratic_split:
+            def coefficient_zero(value, linear=linear, constant=constant):
+                return _polynomial_remainder_quadratic(
+                    coordinates(value), linear, constant
+                )[0]
+
+            def coefficient_one(value, linear=linear, constant=constant):
+                return _polynomial_remainder_quadratic(
+                    coordinates(value), linear, constant
+                )[1]
+
+            def coefficient_sum(value, linear=linear, constant=constant):
+                zero, one = _polynomial_remainder_quadratic(
+                    coordinates(value), linear, constant
                 )
-                x_mask |= x_bit << bit_index
-                y_mask |= y_bit << bit_index
-            forms.append((x_mask, y_mask))
+                return zero ^ one
 
-    if len(forms) != 42 or any(not x_mask or not y_mask for x_mask, y_mask in forms):
-        raise ArithmeticError("GF(4^6) CRT decomposition did not produce 42 valid AND terms")
+            functionals.extend(
+                (coefficient_zero, coefficient_one, coefficient_sum)
+            )
 
-    # For a bilinear map, checking all input basis pairs (e_i,e_j) determines
-    # the map for every pair of inputs. No random sampling is used.
-    rows: list[int] = []
-    products: list[int] = []
-    for left_bit in range(FIELD_DEGREE):
-        left = 1 << left_bit
-        for right_bit in range(FIELD_DEGREE):
-            right = 1 << right_bit
+        if len(functionals) != 14:
+            raise ArithmeticError("rank-14 CRT split has an invalid functional count")
+
+        forms: list[tuple[int, int]] = []
+        for functional in functionals:
+            for selector in (0, 1, 2):
+                x_mask = 0
+                y_mask = 0
+                for bit_index in range(FIELD_DEGREE):
+                    x_value = functional(1 << bit_index)
+                    y_value = functional(1 << bit_index)
+                    x_bit = (
+                        x_value & 1
+                        if selector == 0
+                        else (x_value >> 1) & 1
+                        if selector == 1
+                        else (x_value ^ (x_value >> 1)) & 1
+                    )
+                    y_bit = (
+                        y_value & 1
+                        if selector == 0
+                        else (y_value >> 1) & 1
+                        if selector == 1
+                        else (y_value ^ (y_value >> 1)) & 1
+                    )
+                    x_mask |= x_bit << bit_index
+                    y_mask |= y_bit << bit_index
+                forms.append((x_mask, y_mask))
+
+        if len(forms) != 42 or any(
+            not x_mask or not y_mask for x_mask, y_mask in forms
+        ):
+            failures.append((quadratic_split, "invalid linear-form set"))
+            continue
+
+        rows: list[int] = []
+        for left, right in basis_pairs:
             feature_row = 0
             for term_index, (x_mask, y_mask) in enumerate(forms):
                 feature_row |= (
                     _parity(x_mask, left) & _parity(y_mask, right)
                 ) << term_index
             rows.append(feature_row)
-            products.append(gf4096_multiply(left, right))
 
-    output_masks = [0] * len(forms)
-    for output_bit in range(FIELD_DEGREE):
-        mask = _solve_exact_gf2_system(
-            rows,
-            [(product >> output_bit) & 1 for product in products],
-            variables=len(forms),
+        try:
+            output_masks = [0] * len(forms)
+            for output_bit in range(FIELD_DEGREE):
+                solution = _solve_exact_gf2_system(
+                    rows,
+                    [(product >> output_bit) & 1 for product in products],
+                    variables=len(forms),
+                )
+                for term_index in range(len(forms)):
+                    if (solution >> term_index) & 1:
+                        output_masks[term_index] |= 1 << output_bit
+        except (ValueError, ArithmeticError) as exc:
+            failures.append((quadratic_split, str(exc)))
+            continue
+
+        terms = tuple(
+            (x_mask, y_mask, output_mask)
+            for (x_mask, y_mask), output_mask in zip(forms, output_masks)
+            if output_mask
         )
-        for term_index in range(len(forms)):
-            if (mask >> term_index) & 1:
-                output_masks[term_index] |= 1 << output_bit
+        if len(terms) != 42:
+            failures.append(
+                (quadratic_split, f"nonzero bilinear terms={len(terms)}")
+            )
+            continue
+        if verify_tower_terms_exact(terms):
+            return terms
+        failures.append((quadratic_split, "basis-pair identity failed"))
 
-    terms = tuple(
-        (x_mask, y_mask, output_mask)
-        for (x_mask, y_mask), output_mask in zip(forms, output_masks)
+    raise ArithmeticError(
+        "no rank-14 GF(4) CRT split produced an exact 42-AND multiplier: "
+        + "; ".join(f"{split}: {reason}" for split, reason in failures)
     )
-    if len(terms) != 42:
-        raise ArithmeticError("expected exactly 42 bilinear terms")
-    if not verify_tower_terms_exact(terms):
-        raise ArithmeticError("42-term GF(2^12) map failed the exact basis-pair certificate")
-    return terms
-
 
 def _evaluate_gf4_polynomial(
     coefficients: Sequence[int],
