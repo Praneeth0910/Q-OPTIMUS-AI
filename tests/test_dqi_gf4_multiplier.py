@@ -74,7 +74,7 @@ def test_tower_to_project_polynomial_basis_is_a_ring_isomorphism():
 def test_crt_multiplier_has_42_terms_and_exact_basis_pair_certificate():
     terms = terms_mul4096_gf4()
     assert len(terms) == 42
-    assert count_and_terms(terms) <= 42
+    assert count_and_terms(terms) == 42
     assert verify_tower_terms_exact(terms)
 
 
@@ -82,7 +82,7 @@ def test_polynomial_basis_composition_is_exact_and_has_42_terms():
     terms = compose_terms_to_polynomial_basis(terms_mul4096_gf4())
     assert len(terms) == 42
     assert verify_polynomial_terms_exact(terms)
-    assert count_and_terms(terms) <= 42
+    assert count_and_terms(terms) == 42
 
 
 def test_random_field_products_match_schoolbook_oracle_in_both_bases():
