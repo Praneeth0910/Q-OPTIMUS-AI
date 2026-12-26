@@ -119,8 +119,8 @@ def measurement_phase_parity(
 ) -> int:
     """Return sum_j popcount(error_j AND M_j) modulo two.
 
-    The mask sequence has one 12-bit field-element word for each of the
-    4,095 codeword positions, matching the DQI classical-record shape.
+    The mask sequence has one 12-bit field-element word for each expected
+    codeword position (4,095 for the competition benchmark).
     """
     masks = tuple(
         validate_element(mask, name="measurement mask")
