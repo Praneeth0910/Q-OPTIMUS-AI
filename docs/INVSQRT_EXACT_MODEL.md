@@ -27,5 +27,5 @@ A model result below 0.985 is only a numerical-model acceptance gate. It is not 
 
 1. Reproduce the documented upstream seed result with the exact current competition verifier and immutable artifact hashes.
 2. Search widths, delta limits, coefficient bias and phase truncation against the exhaustive integer model.
-3. Only then implement the reversible arithmetic/QROM circuit builder for a selected design.
-4. Fuzz the generated circuit, then run the official verifier and compare the official cost to the reproduced baseline.
+3. Use `evaluation/invsqrt_circuit_builder.py` to synthesize the selected design after the full-domain gate passes.
+4. Fuzz the generated circuit, run the official verifier, and compare the measured official cost to the reproduced baseline.
