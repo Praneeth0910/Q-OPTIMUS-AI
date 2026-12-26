@@ -15,9 +15,9 @@ from evaluation.dqi_field import (
     FIELD_ORDER,
     FIELD_PRIMITIVE_ELEMENT,
     GF12LogTables,
+    gf_divide,
     validate_element,
 )
-from evaluation.dqi_field import gf_divide
 from evaluation.dqi_polynomial import (
     Polynomial,
     normalize_polynomial,
@@ -383,16 +383,17 @@ def compute_error_evaluator_polynomial(
     locator_polynomial: Iterable[int],
 ) -> Polynomial:
     """Compute Omega(z) = S(z) * Lambda(z) mod z**n over GF(2^12)."""
-    samples = normalize_polynomial(
+    syndrome_values = tuple(
         validate_element(value, name="syndrome") for value in syndromes
     )
+    samples = normalize_polynomial(syndrome_values)
     locator = normalize_polynomial(locator_polynomial)
-    if not samples:
+    if not syndrome_values:
         raise ValueError("at least one syndrome is required")
     if not locator or locator[0] != 1:
         raise ValueError("locator polynomial must be nonzero with constant term one")
     product = polynomial_multiply(samples, locator)
-    return normalize_polynomial(product[: len(samples)])
+    return normalize_polynomial(product[: len(syndrome_values)])
 
 
 def recover_error_magnitudes_forney(
