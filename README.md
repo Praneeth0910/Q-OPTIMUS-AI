@@ -174,21 +174,19 @@ After accepting the competition rules and configuring the Kaggle CLI:
 python scripts/fetch_competition_assets.py
 ```
 
-On Windows with WSL, configure the approved verifier environment in your WSL shell:
+On a Windows host delegating verifier execution to WSL, set the WSL interpreter
+path in the **same PowerShell session** that launches the audit:
 
-```bash
-export Q_OPTIMUS_WSL_PYTHON="$HOME/.venv-kickmix/bin/python"
+```powershell
+$env:Q_OPTIMUS_WSL_PYTHON = "/home/<wsl-user>/.venv-kickmix/bin/python"
+python scripts/run_official_baselines.py --authorize-official-verification --wsl
 ```
 
-Run the reference audit only when you explicitly intend to execute the official
-competition verifiers:
+For native Linux / WSL execution, use the environment where the downloaded
+competition assets and KickMix dependencies are installed:
 
 ```bash
-# Linux / WSL native execution
 python scripts/run_official_baselines.py --authorize-official-verification --native
-
-# Windows host delegating verifier execution to WSL
-python scripts/run_official_baselines.py --authorize-official-verification --wsl
 ```
 
 The command checks reference hashes, hashes each verifier, records official
