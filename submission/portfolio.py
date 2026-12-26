@@ -13,6 +13,7 @@ import json
 import math
 import os
 import re
+import shutil
 import tempfile
 import zipfile
 from dataclasses import dataclass
@@ -184,10 +185,12 @@ def _hash_file(path: Path) -> str:
 def _hash_directory(path: Path) -> str:
     """Hash a directory unambiguously using relative names and length prefixes."""
     digest = hashlib.sha256()
-    files = sorted(item for item in path.rglob("*") if item.is_file())
-    for item in files:
+    entries = [path, *path.rglob("*")]
+    for item in entries:
         if item.is_symlink():
             raise PortfolioBuildError(f"Symlinks are not allowed: {item}")
+    files = sorted(item for item in entries if item.is_file())
+    for item in files:
         relative = item.relative_to(path).as_posix().encode("utf-8")
         digest.update(len(relative).to_bytes(8, "big"))
         digest.update(relative)
@@ -223,8 +226,8 @@ def _validate_scalar_candidate(manifest: CandidateManifest) -> list[tuple[Path, 
         raise PortfolioBuildError(
             f"{manifest.benchmark_id} artifact must be one .kmb or .kmx file"
         )
-    if artifact.suffix.lower() not in {".kmb", ".kmx"}:
-        raise PortfolioBuildError("Scalar task artifacts must use .kmb or .kmx")
+    if artifact.suffix not in {".kmb", ".kmx"}:
+        raise PortfolioBuildError("Scalar task artifacts must use lowercase .kmb or .kmx")
     if artifact.stat().st_size <= 0:
         raise PortfolioBuildError(f"Candidate artifact is empty: {artifact}")
     return [(artifact, f"{manifest.benchmark_id.lower()}{artifact.suffix.lower()}")]
@@ -254,11 +257,11 @@ def _validate_dfthcsos_candidate(
                 value = arrays[name]
                 if value.size == 0:
                     raise PortfolioBuildError(f"submission.npz array {name} is empty")
-                if value.dtype.hasobject:
+                if value.dtype.hasobject or not np.issubdtype(value.dtype, np.number):
                     raise PortfolioBuildError(
-                        f"submission.npz array {name} uses an object dtype"
+                        f"submission.npz array {name} must use a numeric, non-object dtype"
                     )
-                if np.issubdtype(value.dtype, np.number) and not np.isfinite(value).all():
+                if not np.isfinite(value).all():
                     raise PortfolioBuildError(
                         f"submission.npz array {name} contains NaN or infinity"
                     )
@@ -273,7 +276,9 @@ def _validate_dfthcsos_candidate(
             continue
         match = ANGLE_PATTERN.fullmatch(child.name)
         if not match:
-            continue
+            raise PortfolioBuildError(
+                f"Unexpected item in DFTHCSOS artifact directory: {child.name}"
+            )
         index = int(match.group(1))
         if index in circuits:
             raise PortfolioBuildError(
@@ -383,9 +388,16 @@ def assemble_submission(
 
     output_path = Path(output_path).expanduser().resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    if output_path.is_symlink():
+        raise PortfolioBuildError("Output archive must not be a symlink")
+    report_path = output_path.with_suffix(output_path.suffix + ".manifest.json")
     if output_path.exists() and not overwrite:
         raise FileExistsError(
             f"Refusing to overwrite existing portfolio: {output_path}"
+        )
+    if report_path.exists() and not overwrite:
+        raise FileExistsError(
+            f"Refusing to overwrite existing portfolio report: {report_path}"
         )
 
     # Avoid writing the archive inside an input directory: doing so would mutate
@@ -415,7 +427,16 @@ def assemble_submission(
                 info = zipfile.ZipInfo(destination, date_time=(1980, 1, 1, 0, 0, 0))
                 info.compress_type = zipfile.ZIP_STORED
                 info.external_attr = 0o100644 << 16
-                archive.writestr(info, source.read_bytes())
+                with source.open("rb") as source_handle, archive.open(info, "w") as target_handle:
+                    shutil.copyfileobj(source_handle, target_handle, length=1024 * 1024)
+
+        # Re-hash all source artifacts after copying. This detects changes during
+        # packaging and prevents a mutated source from being promoted silently.
+        for task, manifest in manifests.items():
+            if _artifact_hash(manifest.artifact_path) != manifest.artifact_sha256:
+                raise PortfolioBuildError(
+                    f"{task} artifact changed while the portfolio was being built"
+                )
 
         with zipfile.ZipFile(staging_path, "r") as archive:
             bad_member = archive.testzip()
@@ -440,12 +461,6 @@ def assemble_submission(
         if normalized_references is not None
         else None
     )
-    report_path = output_path.with_suffix(output_path.suffix + ".manifest.json")
-    if report_path.exists() and not overwrite:
-        output_path.unlink(missing_ok=True)
-        raise FileExistsError(
-            f"Refusing to overwrite existing portfolio report: {report_path}"
-        )
     report = {
         "schema_version": 1,
         "archive": output_path.name,
