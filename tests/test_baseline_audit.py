@@ -69,7 +69,7 @@ def test_receipt_is_written_atomically_as_valid_json(tmp_path: Path):
         "all_passed": True,
         "count": 3,
     }
-    assert destination.read_bytes().endswith(b"\\n")
+    assert destination.read_text(encoding="utf-8").endswith(chr(10))
     assert not list(destination.parent.glob("*.tmp"))
 
 
