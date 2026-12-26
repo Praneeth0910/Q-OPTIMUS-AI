@@ -33,7 +33,7 @@ REQUIRED_DFTHCSOS_ARRAYS = (
     "Hsym_lower",
     "tree_edges",
 )
-ANGLE_PATTERN = re.compile(r"^angle_k_(\d+)\.(kmb|kmx)$", re.IGNORECASE)
+ANGLE_PATTERN = re.compile(r"^angle_k_(\d+)\.(kmb|kmx)$")
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$", re.IGNORECASE)
 
 
@@ -335,11 +335,11 @@ def _validate_reference_costs(
 ) -> dict[str, float] | None:
     if reference_costs is None:
         return None
-    if set(key.upper() for key in reference_costs) != set(TASKS):
+    normalized = {key.upper(): float(value) for key, value in reference_costs.items()}
+    if len(normalized) != len(TASKS) or set(normalized) != set(TASKS):
         raise PortfolioBuildError(
             "reference_costs must provide exactly INVSQRT, DQI, and DFTHCSOS"
         )
-    normalized = {key.upper(): float(value) for key, value in reference_costs.items()}
     if any(not math.isfinite(value) or value <= 0 for value in normalized.values()):
         raise PortfolioBuildError("All reference costs must be finite and positive")
     return normalized
@@ -386,10 +386,11 @@ def assemble_submission(
     if len(destinations) != len(set(destinations)):
         raise PortfolioBuildError("Two candidate files map to the same ZIP member")
 
-    output_path = Path(output_path).expanduser().resolve()
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    if output_path.is_symlink():
+    requested_output_path = Path(output_path).expanduser()
+    if requested_output_path.is_symlink():
         raise PortfolioBuildError("Output archive must not be a symlink")
+    output_path = requested_output_path.resolve()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     report_path = output_path.with_suffix(output_path.suffix + ".manifest.json")
     if output_path.exists() and not overwrite:
         raise FileExistsError(
