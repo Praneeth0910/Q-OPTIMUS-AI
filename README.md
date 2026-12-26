@@ -162,6 +162,41 @@ That URL omits the per-revision commit hash, so it always points to the **latest
 
 ---
 
+## Google Quantum AI competition workflow
+
+The competition-specific verifier and baseline tooling lives alongside the upstream
+Qgentic-AI agent framework. Official assets are downloaded locally and remain
+untracked under `data/`; do not commit Kaggle credentials or the downloaded bundle.
+
+After accepting the competition rules and configuring the Kaggle CLI:
+
+```bash
+python scripts/fetch_competition_assets.py
+```
+
+On a Windows host delegating verifier execution to WSL, set the WSL interpreter
+path in the **same PowerShell session** that launches the audit:
+
+```powershell
+$env:Q_OPTIMUS_WSL_PYTHON = "/home/<wsl-user>/.venv-kickmix/bin/python"
+python scripts/run_official_baselines.py --authorize-official-verification --wsl
+```
+
+For native Linux / WSL execution, use the environment where the downloaded
+competition assets and KickMix dependencies are installed:
+
+```bash
+python scripts/run_official_baselines.py --authorize-official-verification --native
+```
+
+The command checks reference hashes, hashes each verifier, records official
+scores, resource metrics, exit codes, and output digests, then writes a JSON
+receipt under `.runtime/baseline-audit/`. A historical score in the registry is
+not treated as reproduced until this audit returns an official `PASS`. The
+command does not submit anything to Kaggle.
+
+---
+
 ## License
 
 MIT
