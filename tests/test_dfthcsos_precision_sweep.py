@@ -248,3 +248,7 @@ def test_sweep_rejects_empty_salt_list_and_invalid_limits(tmp_path, monkeypatch)
         sweep.run_precision_sweep(source, salts=())
     with pytest.raises(ValueError, match="max_official_candidates"):
         sweep.run_precision_sweep(source, max_official_candidates=0)
+    with pytest.raises(ValueError, match="max_designs"):
+        sweep.run_precision_sweep(source, brot_values=(7, 8), batch_sizes=(4, 8), max_designs=3)
+    with pytest.raises(ValueError, match="source_brot"):
+        sweep.run_precision_sweep(source, source_brot=0)
