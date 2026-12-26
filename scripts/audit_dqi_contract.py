@@ -64,17 +64,22 @@ def _safe_local_file(root: Path, relative_path: str) -> Path:
         raise DqiContractAuditError(
             f"Expected asset path must be relative: {relative_path}"
         )
-    resolved = (root / relative).resolve()
+    root_resolved = root.resolve()
+    candidate = root / relative
+    current = root
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            raise DqiContractAuditError(f"Refusing DQI asset symlink: {current}")
+    resolved = candidate.resolve()
     try:
-        resolved.relative_to(root.resolve())
+        resolved.relative_to(root_resolved)
     except ValueError as exc:
         raise DqiContractAuditError(
             f"Asset path escapes the official root: {relative_path}"
         ) from exc
     if not resolved.is_file():
         raise FileNotFoundError(f"Required local competition asset is missing: {resolved}")
-    if resolved.is_symlink():
-        raise DqiContractAuditError(f"Refusing DQI asset symlink: {resolved}")
     return resolved
 
 
