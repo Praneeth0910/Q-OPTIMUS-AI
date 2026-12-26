@@ -130,6 +130,8 @@ def run_campaign(
             authorized=True,
             use_wsl_runner=use_wsl,
             source_revision=payload.get("source_revision"),
+            parameters=candidate["parameters"],
+            random_seed=candidate["random_seed"],
         )
         records.append({
             "strategy": candidate["strategy"],
