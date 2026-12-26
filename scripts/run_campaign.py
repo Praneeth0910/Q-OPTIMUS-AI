@@ -110,6 +110,9 @@ def run_campaign(
     if not authorize:
         raise PermissionError("Official campaign execution requires --authorize-official-verification")
     payload, candidates = _load_manifest(manifest_path, max_candidates=max_candidates)
+    output_path = output_path.expanduser().resolve()
+    if output_path.exists() and not overwrite:
+        raise FileExistsError(f"Refusing to overwrite campaign report: {output_path}")
     runtime_dir = runtime_dir.expanduser().resolve()
     runtime_dir.mkdir(parents=True, exist_ok=True)
     os.environ["Q_OPTIMUS_RUNTIME_DIR"] = str(runtime_dir)
@@ -160,10 +163,7 @@ def run_campaign(
         "records": records,
         "database": str(runtime_dir / "experiments.sqlite3"),
     }
-    output_path = output_path.expanduser().resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    if output_path.exists() and not overwrite:
-        raise FileExistsError(f"Refusing to overwrite campaign report: {output_path}")
     temporary = output_path.with_name(output_path.name + ".tmp")
     temporary.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(temporary, output_path)
