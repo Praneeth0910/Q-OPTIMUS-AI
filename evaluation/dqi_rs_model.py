@@ -17,7 +17,13 @@ from evaluation.dqi_field import (
     GF12LogTables,
     validate_element,
 )
-from evaluation.dqi_polynomial import Polynomial, normalize_polynomial
+from evaluation.dqi_field import gf_divide
+from evaluation.dqi_polynomial import (
+    Polynomial,
+    normalize_polynomial,
+    polynomial_derivative,
+    polynomial_multiply,
+)
 
 DEFAULT_SYNDROME_COUNT = 70
 DEFAULT_MAX_ERRORS = DEFAULT_SYNDROME_COUNT // 2
@@ -34,6 +40,7 @@ class DqiRsDecodeResult:
     positions: tuple[int, ...]
     magnitudes: tuple[int, ...]
     locator_polynomial: Polynomial
+    error_evaluator_polynomial: Polynomial
     syndrome_count: int
     reconstructed_all_syndromes: bool
     first_power: int
@@ -371,6 +378,77 @@ def recover_error_magnitudes(
     return magnitudes
 
 
+def compute_error_evaluator_polynomial(
+    syndromes: Iterable[int],
+    locator_polynomial: Iterable[int],
+) -> Polynomial:
+    """Compute Omega(z) = S(z) * Lambda(z) mod z**n over GF(2^12)."""
+    samples = normalize_polynomial(
+        validate_element(value, name="syndrome") for value in syndromes
+    )
+    locator = normalize_polynomial(locator_polynomial)
+    if not samples:
+        raise ValueError("at least one syndrome is required")
+    if not locator or locator[0] != 1:
+        raise ValueError("locator polynomial must be nonzero with constant term one")
+    product = polynomial_multiply(samples, locator)
+    return normalize_polynomial(product[: len(samples)])
+
+
+def recover_error_magnitudes_forney(
+    syndromes: Iterable[int],
+    locator_polynomial: Iterable[int],
+    positions: Iterable[int],
+    *,
+    first_power: int = 1,
+    tables: GF12LogTables = DEFAULT_GF12_TABLES,
+) -> tuple[int, ...]:
+    """Recover error values from Omega(root) / Lambda'(root).
+
+    For S_i = sum_j e_j * X_j**(i + first_power), the correction factor is
+    X_j**(1 - first_power). The DQI verifier uses first_power=1, for which
+    the correction factor is one.
+    """
+    samples = tuple(validate_element(value, name="syndrome") for value in syndromes)
+    first_power = _validate_first_power(first_power)
+    locator = normalize_polynomial(locator_polynomial)
+    checked_positions = tuple(_validate_position(item) for item in positions)
+    if not samples:
+        raise ValueError("at least one syndrome is required")
+    if not locator or locator[0] != 1:
+        raise ValueError("locator polynomial must be nonzero with constant term one")
+    if len(set(checked_positions)) != len(checked_positions):
+        raise ValueError("error positions must be unique")
+    if len(checked_positions) != len(locator) - 1:
+        raise ValueError("number of error positions must equal locator degree")
+
+    evaluator = compute_error_evaluator_polynomial(samples, locator)
+    derivative = normalize_polynomial(polynomial_derivative(locator))
+    if not derivative:
+        raise DqiRsModelError("error locator has a zero formal derivative")
+
+    magnitudes = []
+    for position in checked_positions:
+        location = tables.power(FIELD_PRIMITIVE_ELEMENT, position)
+        root = tables.inverse(location)
+        denominator = _evaluate_polynomial(derivative, root, tables)
+        if denominator == 0:
+            raise DqiRsModelError(
+                f"locator derivative vanishes at error position {position}"
+            )
+        numerator = _evaluate_polynomial(evaluator, root, tables)
+        magnitude = tables.multiply(
+            gf_divide(numerator, denominator),
+            tables.power(location, 1 - first_power),
+        )
+        if magnitude == 0:
+            raise DqiRsModelError(
+                f"Forney recovery produced a zero magnitude at position {position}"
+            )
+        magnitudes.append(magnitude)
+    return tuple(magnitudes)
+
+
 def decode_syndromes(
     syndromes: Iterable[int],
     *,
@@ -409,6 +487,7 @@ def decode_syndromes(
             positions=(),
             magnitudes=(),
             locator_polynomial=locator,
+            error_evaluator_polynomial=(),
             syndrome_count=len(samples),
             reconstructed_all_syndromes=True,
             first_power=first_power,
@@ -419,8 +498,10 @@ def decode_syndromes(
         expected_count=complexity,
         tables=tables,
     )
-    magnitudes = recover_error_magnitudes(
+    error_evaluator = compute_error_evaluator_polynomial(samples, locator)
+    magnitudes = recover_error_magnitudes_forney(
         samples,
+        locator,
         positions,
         first_power=first_power,
         tables=tables,
@@ -440,6 +521,7 @@ def decode_syndromes(
         positions=positions,
         magnitudes=magnitudes,
         locator_polynomial=locator,
+        error_evaluator_polynomial=error_evaluator,
         syndrome_count=len(samples),
         reconstructed_all_syndromes=True,
         first_power=first_power,
