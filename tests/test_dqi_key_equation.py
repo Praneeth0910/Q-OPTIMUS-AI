@@ -30,7 +30,10 @@ def test_euclidean_solver_matches_berlekamp_massey_and_forney(
     )
     syndromes = syndrome_sequence(errors, first_power=first_power)
 
-    solution = solve_key_equation_eea(syndromes)
+    solution = solve_key_equation_eea(
+        syndromes,
+        first_power=first_power,
+    )
     locator_bm, complexity = berlekamp_massey(syndromes)
     evaluator_forney = compute_error_evaluator_polynomial(
         syndromes, locator_bm
@@ -47,6 +50,9 @@ def test_euclidean_solver_matches_berlekamp_massey_and_forney(
     assert solution.error_evaluator_polynomial == decoded.error_evaluator_polynomial
     assert complexity == error_count
     assert solution.eea_iterations == error_count
+    assert solution.error_positions == decoded.positions
+    assert solution.error_magnitudes == decoded.magnitudes
+    assert solution.first_power == first_power
     assert solution.key_equation_reconstructed is True
 
 
@@ -68,7 +74,9 @@ def test_euclidean_solver_rejects_sequence_over_capacity():
         for position in positions
     )
     syndromes = syndrome_sequence(errors)
-    with pytest.raises(ValueError, match="exceeds max_errors"):
+    from evaluation.dqi_rs_model import DqiRsModelError
+
+    with pytest.raises(DqiRsModelError, match="roots"):
         solve_key_equation_eea(syndromes)
 
 
@@ -89,5 +97,9 @@ def test_solver_rejects_invalid_syndromes_and_capacity():
         solve_key_equation_eea((1, 2, 3, 4), max_errors=3)
     with pytest.raises(TypeError, match="max_errors"):
         solve_key_equation_eea((1, 2, 3, 4), max_errors=True)
+    with pytest.raises(TypeError, match="first_power"):
+        solve_key_equation_eea((1, 2, 3, 4), first_power=True)
+    with pytest.raises(ValueError):
+        solve_key_equation_eea((1, 2, 3, 4), first_power=-1)
     with pytest.raises(ValueError):
         solve_key_equation_eea((1, 4096, 3, 4))
