@@ -49,13 +49,11 @@ def load_designs(path: Path) -> list[tuple[str, InvsqrtDesign]]:
 
 def architecture_proxies(design: InvsqrtDesign) -> dict[str, int]:
     """Return transparent structural proxies, never an estimated gate/cost score."""
-    populated_entries = (
-        2**design.address_bits
-        if design.single_bit_normalization
-        else 2 ** (design.address_bits - 1)
-    )
+    # build_coefficient_table allocates one dense 2**address_bits array per
+    # coefficient, including zero-filled addresses. Count the full allocation.
+    table_entries = 2**design.address_bits
     return {
-        "dense_coefficient_table_storage_bits_upper_bound": populated_entries
+        "dense_coefficient_table_storage_bits_upper_bound": table_entries
         * sum(design.coefficient_widths),
         "horner_controlled_subtraction_terms": sum(
             len(design.used_delta_exponents(step)) for step in range(design.degree)
