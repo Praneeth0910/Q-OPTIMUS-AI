@@ -13,11 +13,10 @@ import numpy as np
 from evaluation.dqi_field import (
     DEFAULT_GF12_TABLES,
     FIELD_ORDER,
-    FIELD_PRIMITIVE_ELEMENT,
     FIELD_SIZE,
     GF12LogTables,
 )
-from evaluation.dqi_rs_model import measurement_phase_parity, syndrome_sequence
+from evaluation.dqi_rs_model import measurement_phase_parity
 
 DEFAULT_M = 4095
 DEFAULT_N = 70
