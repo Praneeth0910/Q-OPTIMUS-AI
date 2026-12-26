@@ -61,7 +61,7 @@ OFFICIAL_ROOT = Path(
     os.environ.get("Q_OPTIMUS_OFFICIAL_ROOT", str(DEFAULT_OFFICIAL_ROOT))
 ).expanduser().resolve()
 KICKMIX_PATH = Path(
-    os.environ.get("Q_OPTIMUS_KICKMIX_PATH", str(OFFICIAL_ROOT / "kickmix" / "kickmix"))
+    os.environ.get("Q_OPTIMUS_KICKMIX_PATH", str(OFFICIAL_ROOT / "kickmix"))
 ).expanduser().resolve()
 APPLICATION_ROOT = _resolve_application_root()
 DQI_LOCK_PATH = Path("/tmp/q-optimus-ai-dqi-verifier.lock")
