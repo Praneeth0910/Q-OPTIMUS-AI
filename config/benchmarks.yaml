@@ -5,7 +5,7 @@ benchmarks:
     verifier_path: "official/verifiers/invsqrt/verify_submission_invsqrt.py"
     candidate_structure: "single .kmb circuit artifact"
     baseline:
-      reference_artifact: "official/reference/sample_submission/invsqrt.kmb"
+      reference_artifact: "data/google-verifiable-quantum-circuit-compilation/sample_submission/invsqrt.kmb"
       reference_sha256: "e2bf8eb64350a4460a271fc7f1d591ef125b1e276377e9a0f64b96ab3ca321e1"
       verification_status: "PASS"
       official_score: 2076774.233715282
@@ -39,7 +39,7 @@ benchmarks:
     verifier_path: "official/verifiers/dqi/verify_submission_dqi.py"
     candidate_structure: "single .kmb circuit artifact"
     baseline:
-      reference_artifact: "official/reference/sample_submission/dqi.kmb"
+      reference_artifact: "data/google-verifiable-quantum-circuit-compilation/sample_submission/dqi.kmb"
       reference_sha256: "959471d05a26373b4f14ca0cae2d8639ea25f18170d9f6532139aa51ccc04995"
       verification_status: "PASS"
       official_score: 24439463583672.93
@@ -78,7 +78,7 @@ benchmarks:
     verifier_path: "official/verifiers/dfthcsos/verify.py"
     candidate_structure: "directory containing angle_k_0.kmb through angle_k_9.kmb and submission.npz"
     baseline:
-      reference_artifact: "official/reference/sample_submission/dfthcsos"
+      reference_artifact: "data/google-verifiable-quantum-circuit-compilation/sample_submission/dfthcsos"
       reference_sha256: "not-applicable-directory-reference"
       verification_status: "PASS"
       official_score: 3355599588.3155375
