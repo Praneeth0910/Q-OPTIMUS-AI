@@ -127,11 +127,62 @@ class VerifierAdapter:
             return True
         return False
 
+    def _resolve_native_verifier(
+        self, request: VerificationRequest, verifier_path: str
+    ) -> Path:
+        configured = Path(verifier_path)
+        legacy_path = (request.verifier_root / configured).resolve()
+        if legacy_path.is_file():
+            return legacy_path
+
+        # Registry paths are repository-relative (official/...), while the
+        # downloaded Kaggle bundle is rooted at Q_OPTIMUS_OFFICIAL_ROOT and
+        # contains verifiers/ and kickmix/ directly.
+        if configured.parts and configured.parts[0] == "official":
+            relative = Path(*configured.parts[1:])
+            official_root = Path(
+                os.environ.get("Q_OPTIMUS_OFFICIAL_ROOT", str(DEFAULT_OFFICIAL_ROOT))
+            ).expanduser().resolve()
+            verifier = (official_root / relative).resolve()
+            try:
+                verifier.relative_to(official_root)
+            except ValueError as exc:
+                raise FileNotFoundError(
+                    f"Configured verifier escapes official asset root: {verifier}"
+                ) from exc
+            if verifier.is_file():
+                return verifier
+            raise FileNotFoundError(
+                f"Official verifier does not exist: {verifier}. "
+                "Run scripts/fetch_competition_assets.py after accepting the "
+                "competition rules and configuring Kaggle CLI."
+            )
+
+        raise FileNotFoundError(f"Verifier does not exist: {legacy_path}")
+
+    def _native_environment(self) -> dict[str, str]:
+        env = os.environ.copy()
+        official_root = Path(
+            os.environ.get("Q_OPTIMUS_OFFICIAL_ROOT", str(DEFAULT_OFFICIAL_ROOT))
+        ).expanduser().resolve()
+        kickmix_path = Path(
+            os.environ.get(
+                "Q_OPTIMUS_KICKMIX_PATH",
+                str(official_root / "kickmix" / "kickmix"),
+            )
+        ).expanduser().resolve()
+        existing = env.get("PYTHONPATH")
+        paths = [str(kickmix_path)]
+        if existing:
+            paths.append(existing)
+        env["PYTHONPATH"] = os.pathsep.join(paths)
+        env["Q_OPTIMUS_OFFICIAL_ROOT"] = str(official_root)
+        env["Q_OPTIMUS_KICKMIX_PATH"] = str(kickmix_path)
+        return env
+
     def build_command(self, request: VerificationRequest) -> tuple[str, ...]:
         benchmark = get_benchmark(request.benchmark_id)
-        verifier = request.verifier_root / benchmark.verifier_path
-        if not verifier.is_file():
-            raise FileNotFoundError(f"Verifier does not exist: {verifier}")
+        verifier = self._resolve_native_verifier(request, benchmark.verifier_path)
         if not request.candidate_artifact.exists():
             raise FileNotFoundError(
                 f"Candidate artifact does not exist: {request.candidate_artifact}"
@@ -175,6 +226,7 @@ class VerifierAdapter:
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                     text=True,
+                    env=self._native_environment(),
                 )
                 stop_sampling = Event()
                 peak_memory = [None]
