@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from benchmarks.registry import get_baseline, list_benchmarks
+from benchmarks.registry import get_baseline, get_benchmark, list_benchmarks, validate_reference_artifact
 from engine.candidate_validator import CandidateStatus, validate_candidate
 from evaluation.pareto_archive import ParetoArchive
 from evaluation.verifier_adapter import (
@@ -22,6 +22,23 @@ def test_registry_contains_prompt_supplied_baselines():
     }
     assert get_baseline("INVSQRT").official_score == 2076774.233715282
     assert get_baseline("DQI").verification_parameters["max_workers"] == 1
+
+
+def test_reference_artifacts_resolve_under_downloaded_kaggle_data(tmp_path):
+    expected = (
+        "data/google-verifiable-quantum-circuit-compilation/"
+        "sample_submission/invsqrt.kmb"
+    )
+    assert get_baseline("INVSQRT").reference_artifact == expected
+    assert get_benchmark("INVSQRT").verifier_path == (
+        "official/verifiers/invsqrt/verify_submission_invsqrt.py"
+    )
+    try:
+        validate_reference_artifact("INVSQRT", tmp_path)
+    except FileNotFoundError as exc:
+        assert expected in str(exc)
+    else:
+        raise AssertionError("missing fixture reference must fail closed")
 
 
 def test_candidate_validator_rejects_missing_artifact(tmp_path):
