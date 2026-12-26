@@ -114,6 +114,8 @@ def syndrome_sequence(
 def measurement_phase_parity(
     errors: Iterable[tuple[int, int]],
     measurement_masks: Iterable[int],
+    *,
+    expected_positions: int = FIELD_ORDER,
 ) -> int:
     """Return sum_j popcount(error_j AND M_j) modulo two.
 
@@ -124,9 +126,15 @@ def measurement_phase_parity(
         validate_element(mask, name="measurement mask")
         for mask in measurement_masks
     )
-    if len(masks) != FIELD_ORDER:
+    if (
+        isinstance(expected_positions, bool)
+        or not isinstance(expected_positions, int)
+        or expected_positions <= 0
+    ):
+        raise ValueError("expected_positions must be a positive integer")
+    if len(masks) != expected_positions:
         raise ValueError(
-            f"measurement_masks must contain exactly {FIELD_ORDER} entries"
+            f"measurement_masks must contain exactly {expected_positions} entries"
         )
 
     parity = 0
