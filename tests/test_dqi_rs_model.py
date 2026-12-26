@@ -9,7 +9,6 @@ from evaluation.dqi_field import (
     FIELD_ORDER,
     FIELD_SIZE,
     FIELD_PRIMITIVE_ELEMENT,
-    gf_multiply,
 )
 from evaluation.dqi_polynomial import polynomial_multiply
 from evaluation.dqi_rs_model import (
