@@ -15,7 +15,8 @@ import re
 import sys
 from collections import Counter
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
+import tempfile
 from pathlib import Path
 from typing import Sequence
 
@@ -23,6 +24,7 @@ _GATE_LINE = re.compile(r"^(?P<indent>[ \t]*)(?P<body>[^#]*?)(?P<comment>[ \t]+#
 _NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
 _QUBIT = re.compile(r"^q[0-9]+$")
 _BIT = re.compile(r"^b[0-9]+$")
+_EXPONENT = re.compile(r"^[+-]?[0-9]+\\.[0-9]+$")
 _SELF_INVERSE = {"X", "CX", "CCX", "SWAP", "CSWAP", "Z", "CZ", "CCZ"}
 _ARITY = {
     "X": 1, "CX": 2, "CCX": 3, "SWAP": 2, "CSWAP": 3,
@@ -80,8 +82,12 @@ def _parse_gate_line(line: str) -> tuple[str, list[str], str] | None:
             return None
         if not _QUBIT.fullmatch(tokens[1]):
             return None
+        if not _EXPONENT.fullmatch(tokens[2]):
+            return None
         try:
-            Decimal(tokens[2])
+            exponent = Decimal(tokens[2])
+            if not exponent.is_finite():
+                return None
         except InvalidOperation:
             return None
         if len(tokens) == 5 and (tokens[3] != "if" or not _BIT.fullmatch(tokens[4])):
@@ -144,7 +150,10 @@ def optimize_lines(lines: Sequence[str]) -> tuple[list[str], dict[str, int]]:
                 # A condition is part of the operation's identity. Never merge
                 # rotations that are controlled by different classical bits.
                 if tokens[1] == next_tokens[1] and tokens[3:] == next_tokens[3:]:
-                    total = (Decimal(tokens[2]) + Decimal(next_tokens[2])) % Decimal(2)
+                    precision = len(tokens[2]) + len(next_tokens[2]) + 4
+                    with localcontext() as context:
+                        context.prec = precision
+                        total = (Decimal(tokens[2]) + Decimal(next_tokens[2])) % Decimal(2)
                     stats["merged_z_pow_pairs"] += 1
                     if total == 0:
                         stats["removed_identity_rotations"] += 1
@@ -181,17 +190,25 @@ def optimize_file(input_path: Path, output_path: Path, *, overwrite: bool = Fals
     optimized, stats = optimize_lines(lines)
     result = "".join(optimized).encode("utf-8")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_name(destination.name + ".tmp")
+    temporary_path: Path | None = None
     try:
-        with temporary.open("xb") as handle:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            prefix=destination.name + ".",
+            suffix=".tmp",
+            dir=destination.parent,
+            delete=False,
+        ) as handle:
+            temporary_path = Path(handle.name)
             handle.write(result)
             handle.flush()
             os.fsync(handle.fileno())
         if destination.exists() and not overwrite:
             raise FileExistsError(f"Refusing to overwrite existing output: {destination}")
-        os.replace(temporary, destination)
+        os.replace(temporary_path, destination)
     finally:
-        temporary.unlink(missing_ok=True)
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
     return OptimizationReport(
         input_path=str(source),
         output_path=str(destination),
