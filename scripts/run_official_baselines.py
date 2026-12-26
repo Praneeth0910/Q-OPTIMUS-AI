@@ -44,7 +44,7 @@ def artifact_sha256(path: Path) -> str:
             raise ValueError(f"Artifact contains a symlink: {item}")
         if path.is_dir():
             digest.update(item.relative_to(path).as_posix().encode("utf-8"))
-            digest.update(b"\\0")
+            digest.update(bytes([0]))
         with item.open("rb") as handle:
             for chunk in iter(lambda: handle.read(1024 * 1024), b""):
                 digest.update(chunk)
@@ -92,7 +92,7 @@ def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
             json.dump(payload, handle, indent=2, sort_keys=True, default=str)
-            handle.write("\\n")
+            handle.write(chr(10))
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary, path)
