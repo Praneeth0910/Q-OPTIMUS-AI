@@ -8,9 +8,17 @@ This file records leads discovered during public web research. These are leads f
 
 - Official competition: https://www.kaggle.com/competitions/google-verifiable-quantum-circuit-compilation/
 - Evaluation: https://www.kaggle.com/competitions/google-verifiable-quantum-circuit-compilation/overview/evaluation
-- The public leaderboard indicates a leading score around 35.6 in the latest indexed snapshot. Public leaderboard uses approximately half the test data; private standings can differ.
+- A third-party research repository updated 2026-12-26 reports the public leader at 37.99796 (and its own best at 33.95324). This is a dated external snapshot, not a direct live Kaggle API response. The official public leaderboard uses approximately half the test data; private standings can differ. Verify the live leaderboard before acting. Source: https://github.com/Acceleratorer/quantum-circuit-compilation-clean
 - Official scoring is the geometric mean of reference/candidate cost ratios. The task metrics differ substantially, so track per-task results and aggregate score.
 - Official announcement explains the KickMix/Qualtran verifier-first paradigm and states circuits are fuzz-tested at high speed.
+
+## Current public-frontier summary (26 December 2026)
+
+A public multi-salt audit reports separate public circuit improvements of approximately 34.57x for INVSQRT, 80.05x for DQI, and 13.75x for DFTHCSOS. Its assembled geometric mean is about 33.63. The circuits are unchanged copies of public Apache-2.0 notebook outputs; the authors explicitly say this adds no new circuit. Treat it as a comparison baseline, not an original Q-OPTIMUS solution.
+
+An independent public research repository describes new algorithms with more modest per-task gains: 5.15x INVSQRT, 6.35x DQI and 1.719x DFTHCSOS. Its writeups are valuable because they explain exact integer models, decoder architecture, register packing and factorization experiments.
+
+Detailed dated gap analysis: `docs/COMPETITION_FRONTIER_2026-12-26.md`.
 
 ## Candidate research directions
 

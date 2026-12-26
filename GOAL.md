@@ -8,7 +8,12 @@ Maximize the official Kaggle portfolio score by generating smaller circuits that
 Competition slug: `google-verifiable-quantum-circuit-compilation`
 Official page: https://www.kaggle.com/competitions/google-verifiable-quantum-circuit-compilation/
 Evaluation page: https://www.kaggle.com/competitions/google-verifiable-quantum-circuit-compilation/overview/evaluation
-Final deadline currently listed: 2027-01-20 23:59 UTC. Re-check.
+Key dates (re-check the official timeline before acting):
+- 2027-01-13 23:59 UTC: entry and team-merger deadline; accept the Rules before this date.
+- 2027-01-20 23:59 UTC: final submission deadline. The current official Timeline endpoint also labels this as the Longest Leader Prize Deadline and says qualifying notebooks/datasets are to be made public after the deadline.
+- Date discrepancy: an older Kaggle Overview snapshot still says 2027-01-04 for the Longest Leader cutoff. Treat the current Timeline/Rules page as authoritative and re-check immediately before publishing; do not rely on the older 4 January text.
+
+Read `docs/COMPETITION_FRONTIER_2026-12-26.md` before selecting an optimization task. A third-party research snapshot dated 2026-12-26 reports a public leader at 37.99796; treat that as a dated external reference, not an official API read.
 
 ## Hard constraints
 - Read `docs/GOOGLE_QUANTUM_AI_EXECUTION_BLUEPRINT.md` and `implementation_plan.md` first.
@@ -22,12 +27,20 @@ Final deadline currently listed: 2027-01-20 23:59 UTC. Re-check.
 - Do not add giant dependencies unless required by a concrete experiment.
 - No secrets in commits, notebooks, logs, or artifacts.
 
+## Current research frontier and task priorities
+
+- INVSQRT: public research has a 36-qubit circuit at roughly 34.57x over the reference. A 145-qubit table-polynomial implementation is a useful baseline, but its author reports that local tweaks to that design stop improving Q × cost. Investigate a different architecture, use an exact integer model, and exhaustively check the full 3,133,452-input domain before circuit synthesis.
+- DQI: public research has reached roughly 900 qubits and 80x reference cost. Because DQI cost contains Q², prioritize register lifetime, packing, and reversible decoder architecture. Study tower-field GF(2^12), fixed-schedule divsteps, and 42-AND GF(4^6) multiplication as independent research leads. Test failure probability across verifier salts using the official confidence bound.
+- DFTHCSOS: public research reports roughly 13.75x reference cost with ~405 qubits and 12.9k Toffolis. Co-optimize factorization, quantized refit, Givens tree and Boolean-synthesized QROM/ANGLE loaders. Keep every ANGLE circuit <=128 qubits and preserve margin below error/spectral limits.
+- Do not make a public-only ZIP ensemble the final strategy. It is useful for benchmarking and provenance comparison; the competition prize target requires careful rules/licensing review and original, reproducible contributions.
+- Maintain per-task public-frontier measurements separately from our own official verifier results. Never copy reported public scores into our experiment database as if we reproduced them.
+
 ## Important existing blockers
 - Candidate generator is a stub (`UnimplementedCandidateGenerator`).
 - Phase 3 orchestrator is disabled by default.
 - MainAgent is not wired to run campaigns.
-- Validator hardcodes ten DFTHCSOS `.kmb` angle circuits and scalar `.kmb` only; update only after checking exact official verifier/data contract.
-- No completed portfolio ZIP assembler.
+- The current `main` candidate validator still has an older ten-`.kmb` / scalar-`.kmb` limitation; PR #6 proposes dynamic `.kmb`/`.kmx` validation and safe NPZ inspection. Check/merge only after tests.
+- A first verified-only ZIP assembler now exists in `submission.portfolio`; its receipt is provenance metadata, not a cryptographic proof. The real trusted-verifier receipt writer, baseline-only archive validation, and clean end-to-end portfolio run remain outstanding.
 - Baseline values in YAML are historical; reproduce from official reference data and exact current verifier before making claims.
 - Repository may not include official/ verifier/reference/sample_submission assets. Check exact tree; acquire through Kaggle API if user credentials and competition access permit. Never invent paths.
 - GitHub Issues are disabled; use the active PR/branch documentation for tracking, not attempts to create issues.
@@ -109,4 +122,8 @@ Final deadline currently listed: 2027-01-20 23:59 UTC. Re-check.
 - Every PR must list changed paths, checks run, actual outputs, unresolved risks, and manual Kaggle actions.
 
 ## Immediate next task
-Inspect official competition assets and current source, then implement Phase 1 baseline-only ZIP validation/assembly only if asset contract is evidenced. Do not create fake circuit binaries or placeholder NPZ. If any key required fact is not in checkout, obtain it from official data/verifier sources and cite the exact evidence in docs.
+1. Use the merged `scripts/fetch_competition_assets.py` after the owner accepts the Kaggle rules and authenticates the Kaggle CLI locally.
+2. Pin the Linux x86-64 KickMix environment and reproduce the three official reference verifiers, preserving hashes and logs.
+3. Once the reference verifier contract is locally evidenced, finish strict artifact validation and baseline ZIP end-to-end tests.
+4. Build the exact INVSQRT integer model, DQI classical decoder model and DFTHCSOS cost model before allowing expensive candidate synthesis.
+Do not create fake circuit binaries or placeholder NPZ. If any key fact is not in checkout, obtain it from official data/verifier sources and cite exact evidence in docs.
