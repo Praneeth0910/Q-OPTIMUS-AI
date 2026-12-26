@@ -7,22 +7,26 @@ evaluation/dqi_polynomial.py.
 
 ## Explicit syndrome convention
 
-For a sparse error pattern with distinct positions i and nonzero field
-magnitudes e_i, define:
+For a sparse error pattern with distinct positions j and nonzero field
+magnitudes e_j, define X_j = alpha**j and:
 
-    X_i = alpha**i
-    S_j = sum_i e_i * X_i**j
+    S_i = sum_j e_j * X_j**(i + 1),  i = 0..69
 
-The model uses positions 0..4094, alpha=2, and a caller-selected number of
-consecutive syndromes. With 70 syndromes, the generic Reed-Solomon error
-locator has a unique correction radius of up to 35 errors under this
-power-syndrome convention.
+The default first-power offset of one matches the DQI verifier header, which
+defines S_i = sum_j e_j * alpha**((i+1)j). The module also supports an explicit
+zeroth-power test mode (first_power=0). With 70 consecutive syndromes, the
+generic Reed-Solomon error locator has a correction radius of up to 35 errors
+under this convention.
 
-This convention is made explicit to make the model reproducible. It is not
-presented as the official DQI verifier's exact syndrome indexing, matrix,
-error distribution, or phase contract. Those must be resolved by running and
-inspecting the downloaded official competition verifier before this model is
-used as an implementation oracle.
+The official DQI source mirror at
+https://github.com/qarena-ai/dqi states that its verifier files are byte-for-byte
+copies of the competition assets and publishes SHA-256 digests:
+- verifier: f14274bc0943fb9769ddb01131be6063191a15009fe1caf1d4bdd9fd25194e65
+- reference circuit builder: 2b8e1b80a806157c333a7e308eaf2499ee09de499efbc05875202c327959959e
+
+These are public-mirror fingerprints, not a substitute for checking the
+owner's freshly downloaded Kaggle files. The local competition asset bundle
+remains the integration source of truth.
 
 ## Decoder stages
 
@@ -35,6 +39,11 @@ used as an implementation oracle.
 5. Reconstruct every supplied syndrome and reject any result that does not
    match the complete input sequence.
 
+The module also computes the DQI phase parity from a decoded error word and
+the 4,095 classical 12-bit mask words:
+
+    phase_parity = sum_j popcount(e_j AND M_j) mod 2
+
 The implementation is a classical oracle only. It does not emit a reversible
 circuit, preserve quantum input registers, perform measurement-based
 uncomputation, compute the competition epsilon-plus confidence bound, or
@@ -43,9 +52,10 @@ report a DQI cost.
 ## Tests
 
 The deterministic tests decode synthetic supports of 0, 1, 2, 7, 20 and 35
-errors, compare the locator polynomial to an independently assembled product
-of its linear factors, check magnitude recovery, and reject an over-capacity
-36-error fixture plus malformed/unstructured inputs.
+errors using the verifier-style first-power convention, check both first_power
+modes, compare the locator polynomial to an independently assembled product
+of its linear factors, check magnitude and phase-parity recovery, and reject
+an over-capacity 36-error fixture plus malformed/unstructured inputs.
 
 ## Required next integration gate
 
