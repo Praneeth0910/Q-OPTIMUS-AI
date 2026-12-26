@@ -69,8 +69,9 @@ def quantize_angle_words(
     )
     quantized = quotient + round_up.astype(np.int64)
 
-    if np.any(quantized >= (1 << target_brot)):
-        raise ArithmeticError("quantized angle word exceeds target register width")
+    # A value rounded to exactly 2*pi is equivalent to zero for this phase
+    # encoding, so wrap the period boundary instead of saturating or failing.
+    quantized %= 1 << target_brot
     return quantized.astype(np.int64, copy=False)
 
 
