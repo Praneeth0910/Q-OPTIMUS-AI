@@ -388,6 +388,14 @@ def build_invsqrt_candidate(
     root = _resolve_official_root(official_root)
     circuit, km, helper_path = _build_circuit(design, root)
     stats = circuit.operation_statistics()
+    kickmix_module_path = Path(str(getattr(km, "__file__", ""))).resolve()
+    kickmix_module_hash = (
+        _sha256(kickmix_module_path) if kickmix_module_path.is_file() else None
+    )
+    asset_manifest_path = root / ".asset-manifest.json"
+    asset_manifest_hash = (
+        _sha256(asset_manifest_path) if asset_manifest_path.is_file() else None
+    )
     metrics = {
         "qubits": int(circuit.num_qubits),
         "toffoli_like_operations": int(stats.num_toffoli_like),
@@ -438,8 +446,10 @@ def build_invsqrt_candidate(
             "model_source_sha256": _sha256(
                 Path(__file__).with_name("invsqrt_model.py")
             ),
-            "kickmix_module": str(getattr(km, "__file__", "")),
+            "kickmix_module": str(kickmix_module_path),
+            "kickmix_module_sha256": kickmix_module_hash,
             "kickmix_version": getattr(km, "__version__", None),
+            "official_asset_manifest_sha256": asset_manifest_hash,
             "official_verifier_run": False,
             "official_verification_status": "NOT_RUN",
             "notes": [
