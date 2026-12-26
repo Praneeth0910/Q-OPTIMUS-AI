@@ -41,7 +41,7 @@ def test_load_designs_rejects_unknown_and_duplicate_fields(tmp_path):
 def test_architecture_proxies_are_explicit_structural_counts():
     design = InvsqrtDesign()
     proxy = architecture_proxies(design)
-    assert proxy["dense_coefficient_table_storage_bits_upper_bound"] == 256 * (30 + 22 + 13)
+    assert proxy["dense_coefficient_table_storage_bits_upper_bound"] == 512 * (30 + 22 + 13)
     assert proxy["horner_controlled_subtraction_terms"] == 26
     assert proxy["retained_phase_bits"] == design.output_fraction_bits
 
