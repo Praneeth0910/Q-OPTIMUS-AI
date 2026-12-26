@@ -58,14 +58,17 @@ def validate_candidate(
     artifact = Path(artifact).expanduser()
     errors: list[str] = []
 
-    if artifact.is_symlink():
-        errors.append("Candidate artifact must not be a symlink")
-    elif not artifact.exists():
-        errors.append(f"Candidate artifact does not exist: {artifact}")
-    elif benchmark.benchmark_id == "DFTHCSOS":
-        errors.extend(_validate_dfthcsos(artifact))
-    else:
-        errors.extend(_validate_scalar(artifact))
+    try:
+        if artifact.is_symlink():
+            errors.append("Candidate artifact must not be a symlink")
+        elif not artifact.exists():
+            errors.append(f"Candidate artifact does not exist: {artifact}")
+        elif benchmark.benchmark_id == "DFTHCSOS":
+            errors.extend(_validate_dfthcsos(artifact))
+        else:
+            errors.extend(_validate_scalar(artifact))
+    except OSError as exc:
+        errors.append(f"Unable to inspect candidate artifact: {exc}")
 
     digest: str | None = None
     if not errors:
