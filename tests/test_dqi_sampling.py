@@ -43,7 +43,9 @@ def test_sampler_reproduces_syndromes_and_phase_for_every_sampled_shot():
         )
         assert batch.expected_phase_parities[shot] == bool(
             measurement_phase_parity(
-                errors, batch.measurement_masks[shot].tolist()
+                errors,
+                batch.measurement_masks[shot].tolist(),
+                expected_positions=spec.m,
             )
         )
 
