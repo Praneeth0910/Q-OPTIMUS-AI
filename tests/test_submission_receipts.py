@@ -169,8 +169,11 @@ def test_dfthcsos_receipt_measures_each_angle_circuit_with_kickmix(
 ):
     artifact = tmp_path / "dfthcsos"
     artifact.mkdir()
-    (artifact / "angle_k_0.kmb").write_bytes(b"angle-0")
-    (artifact / "angle_k_1.kmx").write_bytes(b"angle-1")
+    for index in range(10):
+        suffix = "kmb" if index % 2 == 0 else "kmx"
+        (artifact / f"angle_k_{index}.{suffix}").write_bytes(
+            f"angle-{index}".encode()
+        )
     np.savez(
         artifact / "submission.npz",
         U=np.zeros((1, 1, 76)),
