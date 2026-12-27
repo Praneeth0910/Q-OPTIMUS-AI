@@ -27,7 +27,7 @@ Key dates (re-check the official timeline before acting):
 Read `docs/COMPETITION_FRONTIER_2026-12-26.md` before selecting an optimization task. A third-party research snapshot dated 2026-12-26 reports a public leader at 37.99796; treat that as a dated external reference, not an official API read.
 
 ## Hard constraints
-- Read `docs/GOOGLE_QUANTUM_AI_EXECUTION_BLUEPRINT.md` and `implementation_plan.md` first.
+- Read `docs/PROJECT_STATUS_2026-12-27.md`, `docs/GOOGLE_QUANTUM_AI_EXECUTION_BLUEPRINT.md`, and `implementation_plan.md` before changing the plan. The status report and this file describe the current implementation; `implementation_plan.md` is a historical 2025-11-20 audit and must not be treated as current repository state.
 - Never modify official verifier or reference sources.
 - Never mark a candidate verified based on LLM reasoning, structural checks, partial tests, or zero exit code alone.
 - Only official full-run verifier PASS on immutable artifact hash can promote a candidate.
@@ -46,15 +46,25 @@ Read `docs/COMPETITION_FRONTIER_2026-12-26.md` before selecting an optimization 
 - Do not make a public-only ZIP ensemble the final strategy. It is useful for benchmarking and provenance comparison; the competition prize target requires careful rules/licensing review and original, reproducible contributions.
 - Maintain per-task public-frontier measurements separately from our own official verifier results. Never copy reported public scores into our experiment database as if we reproduced them.
 
-## Important existing blockers
-- Candidate generator is a stub (`UnimplementedCandidateGenerator`).
-- Phase 3 orchestrator is disabled by default.
-- MainAgent is not wired to run campaigns.
-- Dynamic `.kmb`/`.kmx` candidate validation and flexible DFTHCSOS structure support were merged in PR #6; retain fail-closed behavior and verify against the official schema.
-- A first verified-only ZIP assembler now exists in `submission.portfolio`; its receipt is provenance metadata, not a cryptographic proof. The real trusted-verifier receipt writer, baseline-only archive validation, and clean end-to-end portfolio run remain outstanding.
-- Baseline values in YAML are historical; reproduce from official reference data and exact current verifier before making claims.
-- Repository may not include official/ verifier/reference/sample_submission assets. Check exact tree; acquire through Kaggle API if user credentials and competition access permit. Never invent paths.
-- GitHub Issues are disabled; use the active PR/branch documentation for tracking, not attempts to create issues.
+## Important existing blockers and delivered pipeline
+
+### Still blocking campaign optimization
+- Candidate generation is still a stub (`UnimplementedCandidateGenerator`).
+- The Phase 3 orchestrator remains disabled by default.
+- `MainAgent` is not wired to run autonomous campaigns.
+- Do not enable expensive candidate synthesis or claim optimization progress until Phase 0 has reproduced all three official reference verifiers and the baseline portfolio round-trip.
+
+### Portfolio and verifier infrastructure now implemented
+- Dynamic `.kmb`/`.kmx` candidate validation and flexible DFTHCSOS structure support were merged earlier; retain fail-closed behavior and validate against the official schema.
+- The trusted verifier receipt writer is implemented in `submission.receipts`. It binds the receipt to artifact bytes and the registered verifier, and preserves verifier logs and measured metadata. Receipts remain provenance records, not cryptographic signatures.
+- The baseline portfolio runner is implemented in `scripts/run_baseline_portfolio.py`. It performs manifest and registry checks, runs the three reference verifiers serially, requires registered full-shot counts, builds a baseline ZIP, extracts it, and re-runs the verifiers on the extracted package.
+- The asset fetcher writes `.asset-manifest.json`; PR #38 added strict inventory, path, symlink, size, and SHA-256 verification before the baseline runner launches an official verifier.
+- These are implementation facts, not execution evidence. As of the status report dated 2026-12-27, the official assets/KickMix environment and a successful full baseline round-trip have not been evidenced in this repository session. The gate remains NOT_RUN until the owner runs it locally and preserves the output.
+
+### Evidence and repository operations
+- Baseline values in YAML are historical; reproduce them with official reference data and the exact current verifier before making claims.
+- Never assume the official verifier/reference/sample-submission assets exist in the checkout. Acquire them through the documented Kaggle workflow when credentials and competition access permit. Never invent paths.
+- GitHub Issues are disabled; use PRs and branch documentation for tracking.
 
 ## Required order (do not skip gates)
 
@@ -65,16 +75,13 @@ Read `docs/COMPETITION_FRONTIER_2026-12-26.md` before selecting an optimization 
 4. Independently implement metric calculations and cross-check against Kaggle score implementation.
 5. If official assets or execution runtime are unavailable, stop the optimization work and report the precise blocker.
 
-### Phase 1 — Validated portfolio path (first software delivery)
-1. Implement exact candidate validation using official verifier schemas:
-   - invsqrt + dqi accepts allowed .kmb/.kmx formats.
-   - dfthcsos discovers expected n and requires contiguous angle_k_i circuits with allowed format.
-   - inspect submission.npz without pickle; verify required keys U, W, H2_I, H1_I, Hsym_lower, tree_edges, correct shapes/dtypes, finite numeric values, and structural constraints based on official reference/verifier.
-   - ANGLE width <=128.
-   - reject path traversal, symlinks where unsafe, empty/truncated artifacts, missing/gapped files.
-2. Implement deterministic portfolio builder and ZIP schema. Use baseline fallback per task until a better official candidate exists.
-3. Re-verify final portfolio contents and ensure all chosen candidates are full official PASS.
-4. Test baseline-only ZIP end-to-end.
+### Phase 1 — Validated portfolio path (implementation delivered; execution gate pending)
+The core validation, receipt, deterministic packaging, downloaded-asset manifest, and baseline round-trip orchestration code has been merged. See `docs/VERIFIED_SUBMISSION_PIPELINE.md` and `docs/PROJECT_STATUS_2026-12-27.md` for the implemented contracts.
+
+1. Preserve fail-closed validation for scalar `.kmb`/`.kmx` artifacts and dynamic, contiguous DFTHCSOS ANGLE circuits.
+2. Preserve safe `submission.npz` inspection without pickle, required keys and shape/dtype/finiteness checks, ANGLE width <=128, and rejection of unsafe paths, symlinks, incomplete files, and archive drift.
+3. Do not treat receipt JSON or structural checks as proof of official correctness; only full official verifier PASS on immutable artifact bytes can promote a candidate.
+4. After Phase 0 is satisfied, run the baseline-only portfolio workflow end-to-end. It must pass all three original reference verifiers, package/CRC/inventory checks, clean extraction, and all three extracted-package re-verifications. This execution evidence is still pending; no optimization campaign may bypass it.
 
 ### Phase 2 — Campaign runtime and safe learning loop
 - Candidate/hypothesis schema with experiment ID, task, strategy, parameters, parent candidate, code revision, artifact hashes, prediction, risk, budget, and status.
@@ -133,8 +140,9 @@ Read `docs/COMPETITION_FRONTIER_2026-12-26.md` before selecting an optimization 
 - Every PR must list changed paths, checks run, actual outputs, unresolved risks, and manual Kaggle actions.
 
 ## Immediate next task
-1. Use the merged `scripts/fetch_competition_assets.py` after the owner accepts the Kaggle rules and authenticates the Kaggle CLI locally.
-2. Pin the Linux x86-64 KickMix environment and reproduce the three official reference verifiers, preserving hashes and logs.
-3. Once the reference verifier contract is locally evidenced, finish strict artifact validation and baseline ZIP end-to-end tests.
-4. Build the exact INVSQRT integer model, DQI classical decoder model and DFTHCSOS cost model before allowing expensive candidate synthesis.
-Do not create fake circuit binaries or placeholder NPZ. If any key fact is not in checkout, obtain it from official data/verifier sources and cite exact evidence in docs.
+1. Owner: accept the official Kaggle competition rules and authenticate Kaggle CLI on the machine that will run the verifier.
+2. Fetch the official assets with `python scripts/fetch_competition_assets.py`; review the generated manifest and keep credentials out of the repository.
+3. Pin/configure the Linux x86-64 KickMix environment using `Q_OPTIMUS_WSL_PYTHON` (or a supported native KickMix environment).
+4. Run `python scripts/run_baseline_portfolio.py --authorize-official-verification --wsl` (or `--native` on a supported native host). Preserve the complete report, receipts, raw logs, hashes, and environment fingerprint.
+5. Only after the baseline report records all three original and extracted-package verifier runs as full PASS, independently cross-check the metric implementation and cost model. Then proceed to the exact INVSQRT integer model, DQI classical decoder model, and DFTHCSOS cost model before allowing expensive candidate synthesis.
+Do not create fake circuit binaries or placeholder NPZ. Missing assets/runtime must stay NOT_READY or NOT_RUN; obtain missing facts from official competition assets and cite exact evidence in docs.
