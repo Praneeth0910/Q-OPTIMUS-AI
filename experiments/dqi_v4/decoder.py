@@ -356,17 +356,6 @@ class TwoPhaseDecoder:
             clp()
         return p, gz, sign, cleanup
 
-    def _exception_write(self, sign, gz, t):
-        """X ^= (t+1) if this step is a non-swap with delta < 0 and g0 != 0 (pre-state flags)."""
-        b = self.b
-        ex = b.alloc_qubits(1)[0]
-        b.x(gz)
-        b.init_and(sign, gz, ex)
-        self._write_x(ex, t)
-        b.del_and(sign, gz, ex)
-        b.x(gz)
-        b.free(ex)
-
     # ------------------------------------------------------------------ phase 1
     # f and g share one array A: f from the bottom (f_i = A[i]), g reversed from the top
     # (g_i = A[len - 1 - i]). Dividing g by x pops A's top register into the stash, so A shrinks
