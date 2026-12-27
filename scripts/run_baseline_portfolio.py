@@ -36,7 +36,11 @@ from submission.portfolio import (
     assemble_submission,
     load_candidate_manifest,
 )
-from submission.receipts import write_candidate_receipt
+from submission.receipts import (
+    _json_stdout,
+    _official_dfthcsos_submission_sha256,
+    write_candidate_receipt,
+)
 
 COMPETITION_SLUG = "google-verifiable-quantum-circuit-compilation"
 DEFAULT_OFFICIAL_ROOT = REPOSITORY_ROOT / "data" / COMPETITION_SLUG
@@ -624,6 +628,49 @@ def run_baseline_portfolio(
                         f"score={result.official_score})"
                     )
                     continue
+
+                if task == "DFTHCSOS":
+                    try:
+                        official_payload = _json_stdout(result.stdout)
+                        expected_circuits = definitions[task].baseline.resource_metrics.get(
+                            "number_of_angle_circuits"
+                        )
+                        reported_circuits = official_payload.get("num_circuits")
+                        if (
+                            isinstance(expected_circuits, bool)
+                            or not isinstance(expected_circuits, int)
+                            or expected_circuits <= 0
+                            or isinstance(reported_circuits, bool)
+                            or not isinstance(reported_circuits, int)
+                            or reported_circuits != expected_circuits
+                        ):
+                            raise BaselinePortfolioError(
+                                "DFTHCSOS packaged run has the wrong ANGLE circuit count: "
+                                f"expected={expected_circuits}, reported={reported_circuits}"
+                            )
+                        canonical_sha256 = _official_dfthcsos_submission_sha256(
+                            artifact,
+                            official_root=preflight["official_root"],
+                            use_wsl_runner=use_wsl_runner,
+                        )
+                        reported_sha256 = official_payload.get("submission_sha256")
+                        if (
+                            not isinstance(reported_sha256, str)
+                            or reported_sha256.lower() != canonical_sha256
+                        ):
+                            raise BaselinePortfolioError(
+                                "DFTHCSOS packaged verifier submission_sha256 does not "
+                                "match the independently recomputed canonical hash"
+                            )
+                        record["official_submission_sha256"] = canonical_sha256
+                        record["expected_angle_circuit_count"] = expected_circuits
+                    except Exception as exc:
+                        message = f"{type(exc).__name__}: {exc}"
+                        package_failures.append(f"DFTHCSOS: {message}")
+                        record["official_submission_hash_status"] = "ERROR"
+                        record["official_submission_hash_error"] = message
+                        continue
+
                 package_costs[task] = float(result.official_score)
             except Exception as exc:
                 message = f"{type(exc).__name__}: {exc}"
