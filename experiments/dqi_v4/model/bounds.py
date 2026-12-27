@@ -6,7 +6,10 @@ which registers are guaranteed zero and can be reused. This script simulates the
 random shots (plus extra shots at low error weights), takes the maxima over shots with weight
 >= KMIN, and writes them to `bounds_k20.json`.
 
-    COMP_DIR=... python dqi/model/bounds.py 100000 1000    # ~4 min on 2 cores
+    python -m experiments.dqi_v4.model.bounds 100000 1000 20
+
+Generated profiles default to .runtime/dqi-v4-bounds and never overwrite the
+pinned bounds_k20.json that ships with the experiment.
 """
 import json
 import multiprocessing as mp
@@ -156,6 +159,8 @@ def main(n_random: int, n_per_weight: int, kmin: int) -> Path:
         )
     ).expanduser().resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
+    if output.exists():
+        raise FileExistsError(f"refusing to overwrite existing generated bounds: {output}")
     output.write_text(json.dumps(profile, indent=2) + "\n", encoding="utf-8")
     print(f"{len(ks)} shots, sigma correct in {sigma_ok.sum()}")
     print(f"double-exception random shots: {(exceptions[:n_random] >= 2).sum()}/{n_random}")
