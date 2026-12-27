@@ -29,12 +29,14 @@ def _write_dfthcsos(root: Path, *, indices=(0, 1), widths=(64, 128)) -> Path:
         (root / f"angle_k_{index}.kmb").write_bytes(f"angle-{index}".encode())
     np.savez(
         root / "submission.npz",
-        U=np.eye(2),
-        W=np.eye(2),
-        H2_I=np.array([1.0]),
-        H1_I=np.array([1.0]),
-        Hsym_lower=np.array([1.0]),
-        tree_edges=np.array([[0, 1]], dtype=np.int64),
+        U=np.zeros((1, 1, 76), dtype=np.float64),
+        W=np.ones((1, 1, 1), dtype=np.float64),
+        H2_I=np.ones((1, 1), dtype=np.float64),
+        H1_I=np.array(0.0, dtype=np.float64),
+        Hsym_lower=np.zeros(2926, dtype=np.float64),
+        tree_edges=np.column_stack(
+            (np.arange(75, dtype=np.int64), np.arange(1, 76, dtype=np.int64))
+        ),
     )
     return root
 
@@ -96,6 +98,8 @@ def test_builds_exact_three_task_zip_and_report(tmp_path):
     report = json.loads(result.report_path.read_text(encoding="utf-8"))
     assert report["archive_sha256"] == result.archive_sha256
     assert report["candidates"]["DQI"]["candidate_id"] == "dqi-candidate"
+    assert result.report_path.read_text(encoding="utf-8").endswith("\\n")
+    assert not list(result.report_path.parent.glob(".*.tmp"))
 
 
 def test_rejects_missing_task(tmp_path):
@@ -171,12 +175,12 @@ def test_rejects_non_finite_or_object_npz_arrays(tmp_path):
     (artifact / "angle_k_0.kmb").write_bytes(b"angle")
     np.savez(
         artifact / "submission.npz",
-        U=np.array([np.nan]),
-        W=np.eye(1),
-        H2_I=np.array([1.0]),
-        H1_I=np.array([1.0]),
-        Hsym_lower=np.array([1.0]),
-        tree_edges=np.array([[0, 0]], dtype=np.int64),
+        U=np.full((1, 1, 76), np.nan),
+        W=np.ones((1, 1, 1)),
+        H2_I=np.ones((1, 1)),
+        H1_I=np.array(0.0),
+        Hsym_lower=np.zeros(2926),
+        tree_edges=np.column_stack((np.arange(75), np.arange(1, 76))),
     )
     candidates["DFTHCSOS"] = _manifest(
         "DFTHCSOS", artifact, widths=(64,)
@@ -188,18 +192,8 @@ def test_rejects_non_finite_or_object_npz_arrays(tmp_path):
 def test_rejects_duplicate_angle_index_with_different_extensions(tmp_path):
     candidates = _valid_candidates(tmp_path)
     artifact = tmp_path / "duplicate"
-    artifact.mkdir()
-    (artifact / "angle_k_0.kmb").write_bytes(b"one")
+    _write_dfthcsos(artifact, indices=(0,))
     (artifact / "angle_k_0.kmx").write_bytes(b"two")
-    np.savez(
-        artifact / "submission.npz",
-        U=np.eye(1),
-        W=np.eye(1),
-        H2_I=np.array([1.0]),
-        H1_I=np.array([1.0]),
-        Hsym_lower=np.array([1.0]),
-        tree_edges=np.array([[0, 0]], dtype=np.int64),
-    )
     candidates["DFTHCSOS"] = _manifest(
         "DFTHCSOS", artifact, widths=(64,)
     )
@@ -243,3 +237,68 @@ def test_manifest_loader_resolves_relative_paths(tmp_path):
         json.loads(manifest_path.read_text()), base_dir=tmp_path
     )
     assert loaded.artifact_path == artifact
+
+
+def test_rejects_dfthcsos_factorization_with_wrong_official_shapes(tmp_path):
+    candidates = _valid_candidates(tmp_path)
+    artifact = tmp_path / "wrong-shape"
+    _write_dfthcsos(artifact, indices=(0,))
+    np.savez(
+        artifact / "submission.npz",
+        U=np.zeros((1, 76)),  # Official loader requires (R, B, 76).
+        W=np.ones((1, 1, 1)),
+        H2_I=np.ones((1, 1)),
+        H1_I=np.array(0.0),
+        Hsym_lower=np.zeros(2926),
+        tree_edges=np.column_stack((np.arange(75), np.arange(1, 76))),
+    )
+    candidates["DFTHCSOS"] = _manifest("DFTHCSOS", artifact, widths=(64,))
+    with pytest.raises(PortfolioBuildError, match="U and W must have shapes"):
+        assemble_submission(candidates, tmp_path / "bad.zip")
+
+
+def test_rejects_dfthcsos_non_integer_tree_edges(tmp_path):
+    candidates = _valid_candidates(tmp_path)
+    artifact = tmp_path / "float-tree"
+    _write_dfthcsos(artifact, indices=(0,))
+    np.savez(
+        artifact / "submission.npz",
+        U=np.zeros((1, 1, 76)),
+        W=np.ones((1, 1, 1)),
+        H2_I=np.ones((1, 1)),
+        H1_I=np.array(0.0),
+        Hsym_lower=np.zeros(2926),
+        tree_edges=np.zeros((75, 2), dtype=np.float64),
+    )
+    candidates["DFTHCSOS"] = _manifest("DFTHCSOS", artifact, widths=(64,))
+    with pytest.raises(PortfolioBuildError, match="tree_edges must use an integer"):
+        assemble_submission(candidates, tmp_path / "bad.zip")
+
+
+def test_invalid_reference_costs_fail_before_creating_output_directory(tmp_path):
+    candidates = _valid_candidates(tmp_path)
+    output = tmp_path / "not-created" / "submission.zip"
+    with pytest.raises(PortfolioBuildError, match="finite and positive"):
+        assemble_submission(
+            candidates,
+            output,
+            reference_costs={"INVSQRT": 1, "DQI": 2, "DFTHCSOS": 0},
+        )
+    assert not output.parent.exists()
+    assert not output.exists()
+
+
+def test_refuses_symlinked_manifest_sidecar_even_with_overwrite(tmp_path):
+    candidates = _valid_candidates(tmp_path)
+    output = tmp_path / "submission.zip"
+    report = output.with_suffix(".zip.manifest.json")
+    outside = tmp_path / "outside.json"
+    outside.write_text("keep me", encoding="utf-8")
+    try:
+        report.symlink_to(outside)
+    except OSError:
+        pytest.skip("symlinks are unavailable")
+    with pytest.raises(PortfolioBuildError, match="symlink"):
+        assemble_submission(candidates, output, overwrite=True)
+    assert outside.read_text(encoding="utf-8") == "keep me"
+    assert not output.exists()
