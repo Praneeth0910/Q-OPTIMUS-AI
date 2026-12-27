@@ -198,6 +198,7 @@ def run_v4_campaign(
     official_root: Path | None = None,
     output: Path = DEFAULT_OUTPUT,
     receipt: Path = DEFAULT_RECEIPT,
+    bounds_file: Path | None = None,
     m: int = 4095,
     n: int = 70,
     degree: int = 12,
@@ -241,6 +242,21 @@ def run_v4_campaign(
         )
 
     root = _resolve_official_root(official_root)
+    if bounds_file is not None:
+        bounds_path = bounds_file.expanduser().resolve(strict=True)
+        if not bounds_path.is_file():
+            raise FileNotFoundError(f"DQI v4 bounds file is missing: {bounds_path}")
+        os.environ["Q_OPTIMUS_DQI_V4_BOUNDS_PATH"] = str(bounds_path)
+    else:
+        bounds_path = Path(
+            os.environ.get(
+                "Q_OPTIMUS_DQI_V4_BOUNDS_PATH",
+                REPOSITORY_ROOT / "experiments" / "dqi_v4" / "bounds_k20.json",
+            )
+        ).expanduser().resolve(strict=True)
+    if not bounds_path.is_file():
+        raise FileNotFoundError(f"DQI v4 bounds file is missing: {bounds_path}")
+
     output_path = output.expanduser().resolve()
     receipt_path = receipt.expanduser().resolve()
     if output_path == receipt_path:
@@ -260,7 +276,8 @@ def run_v4_campaign(
         km, verifier, runtime_hashes = runtime
 
     if decoder_module is None:
-        from experiments.dqi_v4 import decoder as decoder_module
+        decoder_module = importlib.import_module("experiments.dqi_v4.decoder")
+        decoder_module = importlib.reload(decoder_module)
 
     candidate = decoder_module.build_circuit(m=m, n=n, degree=degree)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -307,9 +324,11 @@ def run_v4_campaign(
                 * getattr(decoder_module, "MAX_EXCEPTION_SLOTS", 1)
             ),
             "exception_state_bits": int(decoder_module.X_BITS),
-            "register_bounds": str(
-                Path(decoder_module.__file__).resolve().with_name("bounds_k20.json")
-            ),
+            "register_bounds": str(bounds_path),
+            "register_bounds_sha256": _sha256(bounds_path),
+            "register_bounds_k_min": json.loads(
+                bounds_path.read_text(encoding="utf-8")
+            ).get("k_min", 20),
         },
         "authorized_official_verification": authorize_official_verification,
         "verification_parameters": {
@@ -375,6 +394,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--official-root", type=Path, default=None)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--receipt", type=Path, default=DEFAULT_RECEIPT)
+    parser.add_argument("--bounds-file", type=Path, default=None)
     parser.add_argument("--m", type=int, default=4095)
     parser.add_argument("--n", type=int, default=70)
     parser.add_argument("--degree", type=int, default=12)
@@ -391,6 +411,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             official_root=args.official_root,
             output=args.output,
             receipt=args.receipt,
+            bounds_file=args.bounds_file,
             m=args.m,
             n=args.n,
             degree=args.degree,
