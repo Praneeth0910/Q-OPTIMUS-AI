@@ -17,6 +17,7 @@ import sys
 import tempfile
 import uuid
 from datetime import datetime, timezone
+from dataclasses import asdict
 from fractions import Fraction
 from pathlib import Path
 from typing import Any, Callable, Sequence
@@ -270,7 +271,7 @@ def run_invsqrt_campaign(
     n_p: int = 10,
     shots_per_x: int = 64,
     batch_size: int = 256,
-    max_workers: int | None = None,
+    max_workers: int = 1,
     salts: Sequence[str] = ("",),
     acceptance_margin: float = 0.985,
     chunk_size: int = 131_072,
@@ -285,8 +286,7 @@ def run_invsqrt_campaign(
     if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size <= 0:
         raise ValueError("batch_size must be a positive integer")
     if isinstance(max_workers, bool) or (
-        max_workers is not None
-        and (not isinstance(max_workers, int) or max_workers <= 0)
+        not isinstance(max_workers, int) or max_workers <= 0
     ):
         raise ValueError("max_workers must be a positive integer or None")
     if not salts or any(not isinstance(salt, str) for salt in salts):
@@ -426,7 +426,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--n-p", type=int, default=10)
     parser.add_argument("--shots-per-x", type=int, default=64)
     parser.add_argument("--batch-size", type=int, default=256)
-    parser.add_argument("--max-workers", type=int, default=None)
+    parser.add_argument("--max-workers", type=int, default=1)
     parser.add_argument("--salt", action="append", dest="salts")
     parser.add_argument("--acceptance-margin", type=float, default=0.985)
     parser.add_argument("--chunk-size", type=int, default=131_072)
