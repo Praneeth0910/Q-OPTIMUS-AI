@@ -40,7 +40,9 @@ N_SYN = 70
 DEG = 12
 DELTA_BITS = 7
 PACKED_LEN = 143                # registers of the packed f/g array at the start of phase 1
-X_BITS = 7                      # exception slot: step index + 1 of a non-swap elimination with delta < 0
+EXCEPTION_SLOT_BITS = 7
+MAX_EXCEPTION_SLOTS = 2         # two ordered slots for distinct exceptional step indices
+X_BITS = EXCEPTION_SLOT_BITS * MAX_EXCEPTION_SLOTS
 BOUNDS = json.loads((Path(__file__).with_name('bounds_k20.json')).read_text())
 
 T_MAT, TINV_MAT = tower.basis_matrices()
@@ -190,25 +192,136 @@ class TwoPhaseDecoder:
             clp()
         return u, cleanup
 
-    def _x_eq(self, t):
-        """eq = (X == t + 1)."""
+    def _x_slot(self, slot):
+        if not 0 <= slot < MAX_EXCEPTION_SLOTS:
+            raise ValueError(f"exception slot index out of range: {slot}")
+        start = slot * EXCEPTION_SLOT_BITS
+        return km.array(
+            [self.X[start + index] for index in range(EXCEPTION_SLOT_BITS)]
+        )
+
+    def _x_slot_eq(self, t, slot):
+        """Return eq=(slot == t+1) and a cleanup closure."""
         b = self.b
-        flips = km.array([self.X[i] for i in range(X_BITS) if not ((t + 1) >> i) & 1])
+        reg = self._x_slot(slot)
+        flips = km.array(
+            [
+                reg[index]
+                for index in range(EXCEPTION_SLOT_BITS)
+                if not ((t + 1) >> index) & 1
+            ]
+        )
         b.x(flips)
-        b.x(self.X)                      # ZeroTest wants all-zero; X == K  <=>  (X ^ K) == 0
-        zt = ZeroTest(b, self.X)
-        eq = zt.compute()
+        b.x(reg)
+        zero_test = ZeroTest(b, reg)
+        eq = zero_test.compute()
 
         def cleanup():
-            zt.uncompute()
-            b.x(self.X)
+            zero_test.uncompute()
+            b.x(reg)
             b.x(flips)
+
         return eq, cleanup
 
-    def _write_x(self, ctrl, t):
-        for i in range(X_BITS):
-            if ((t + 1) >> i) & 1:
-                self.b.cx(ctrl, self.X[i])
+    def _x_eq(self, t):
+        """Return whether either exception slot stores t+1.
+
+        A step index is unique, and forward storage assigns each exception to
+        exactly one slot. Therefore the two equality flags are mutually
+        exclusive and their XOR is the desired OR.
+        """
+        b = self.b
+        slot_results = [
+            self._x_slot_eq(t, slot)
+            for slot in range(MAX_EXCEPTION_SLOTS)
+        ]
+        eq = b.alloc_qubits(1)[0]
+        for slot_eq, _ in slot_results:
+            b.cx(slot_eq, eq)
+
+        def cleanup():
+            for slot_eq, _ in reversed(slot_results):
+                b.cx(slot_eq, eq)
+            for _, clean_slot in reversed(slot_results):
+                clean_slot()
+            b.free((eq,))
+
+        return eq, cleanup
+
+    def _write_x(self, ctrl, t, slot):
+        reg = self._x_slot(slot)
+        for index in range(EXCEPTION_SLOT_BITS):
+            if ((t + 1) >> index) & 1:
+                self.b.cx(ctrl, reg[index])
+
+    def _store_exception(self, ctrl, t):
+        """Store t+1 in the first empty slot, leaving later slots untouched."""
+        b = self.b
+        empty_tests = [
+            ZeroTest(b, self._x_slot(slot))
+            for slot in range(MAX_EXCEPTION_SLOTS)
+        ]
+        empty_flags = [test.compute() for test in empty_tests]
+        write_flags = b.alloc_qubits(MAX_EXCEPTION_SLOTS)
+        temporaries = b.alloc_qubits(MAX_EXCEPTION_SLOTS - 1)
+
+        # Slot zero receives the event exactly when it is empty.
+        b.init_and(ctrl, empty_flags[0], write_flags[0])
+
+        # Slot one is used only when slot zero was already occupied and slot
+        # one is empty. Compute all selection flags before modifying X.
+        previous_nonempty = None
+        for slot in range(1, MAX_EXCEPTION_SLOTS):
+            previous_empty = empty_flags[slot - 1]
+            temporary = temporaries[slot - 1]
+            b.x(previous_empty)
+            b.init_and(ctrl, previous_empty, temporary)
+            b.x(previous_empty)
+            b.init_and(temporary, empty_flags[slot], write_flags[slot])
+            previous_nonempty = (previous_empty, temporary)
+
+        for slot in range(MAX_EXCEPTION_SLOTS):
+            self._write_x(write_flags[slot], t, slot)
+
+        # Reverse the one-hot selection computation.
+        for slot in reversed(range(1, MAX_EXCEPTION_SLOTS)):
+            previous_empty, temporary = previous_nonempty
+            b.del_and(temporary, empty_flags[slot], write_flags[slot])
+            b.x(previous_empty)
+            b.del_and(ctrl, previous_empty, temporary)
+            b.x(previous_empty)
+        b.del_and(ctrl, empty_flags[0], write_flags[0])
+        b.free(temporaries)
+        b.free(write_flags)
+        for test in reversed(empty_tests):
+            test.uncompute()
+
+    def _clear_exception(self, ctrl, t):
+        """Clear t+1 from whichever slot currently contains that step index."""
+        b = self.b
+        for slot in range(MAX_EXCEPTION_SLOTS):
+            equal, cleanup = self._x_slot_eq(t, slot)
+            selected = b.alloc_qubits(1)[0]
+            b.init_and(ctrl, equal, selected)
+            self._write_x(selected, t, slot)
+            b.del_and(ctrl, equal, selected)
+            b.free((selected,))
+            cleanup()
+
+    def _exception_write(self, sign, gz, t, *, store):
+        """Store or clear t+1 when this step is a non-swap with delta < 0 and g0 != 0."""
+        b = self.b
+        exception = b.alloc_qubits(1)[0]
+        b.x(gz)
+        b.init_and(sign, gz, exception)
+        b.x(gz)
+        if store:
+            self._store_exception(exception, t)
+        else:
+            self._clear_exception(exception, t)
+        b.del_and(sign, gz, exception)
+        b.x(gz)
+        b.free((exception,))
 
     def _sb_post_compute(self, c, t, sb):
         """sb ^= (delta <= 0) and (c != 0) and not (X == t + 1)   (state after step t)."""
@@ -266,7 +379,7 @@ class TwoPhaseDecoder:
         b.x(gz)
         b.init_and(p, gz, sb)
         b.x(gz)
-        self._exception_write(sign, gz, t)
+        self._exception_write(sign, gz, t, store=True)
         cleanup()
         for i in range(min(B['W'][t], L // 2)):
             b.cswap(sb, A[i], A[L - 1 - i])
@@ -317,7 +430,7 @@ class TwoPhaseDecoder:
         for i in reversed(range(min(B['W'][t], L // 2))):
             b.cswap(sb, A[i], A[L - 1 - i])
         p, gz, sign, cleanup = self._pre_flags()
-        self._exception_write(sign, gz, t)
+        self._exception_write(sign, gz, t, store=False)
         b.x(gz)
         b.del_and(p, gz, sb)
         b.x(gz)
@@ -337,18 +450,22 @@ class TwoPhaseDecoder:
         ztv.uncompute()
         clp()
 
-    def _consume_x(self, c, t, sb):
-        """X ^= (t+1) when step t was an exception: u and not sb (delta = delta_{t+1})."""
+    def _consume_x(self, c, t, sb, *, restore):
+        """Clear or restore the exception marker for the current synchronized step."""
         b = self.b
-        u, clu = self._post_u(c)
-        ex = b.alloc_qubits(1)[0]
+        u, cleanup_u = self._post_u(c)
+        exception = b.alloc_qubits(1)[0]
         b.x(sb)
-        b.init_and(u, sb, ex)
-        self._write_x(ex, t)
-        b.del_and(u, sb, ex)
+        b.init_and(u, sb, exception)
         b.x(sb)
-        b.free(ex)
-        clu()
+        if restore:
+            self._store_exception(exception, t)
+        else:
+            self._clear_exception(exception, t)
+        b.del_and(u, sb, exception)
+        b.x(sb)
+        b.free((exception,))
+        cleanup_u()
 
     def _p2(self, j):
         b, B = self.b, BOUNDS
@@ -360,7 +477,7 @@ class TwoPhaseDecoder:
         c = self.stash.pop(t)
         sb = b.alloc_qubits(1)[0]
         self._sb_post_compute(c, t, sb)
-        self._consume_x(c, t, sb)
+        self._consume_x(c, t, sb, restore=False)
         b.isub(1, target=self.delta, control=sb)          # delta_{t+1} -> delta_t
         b.isub(1, target=self.delta)
         b.cx(sb, self.delta)
@@ -399,7 +516,7 @@ class TwoPhaseDecoder:
         b.cx(sb, self.delta)                              # delta_t -> delta_{t+1}
         b.iadd(1, target=self.delta)
         b.iadd(1, target=self.delta, control=sb)
-        self._consume_x(c, t, sb)
+        self._consume_x(c, t, sb, restore=True)
         self._sb_post_uncompute(c, t, sb)
         b.free(sb)
         self.stash[t] = c
