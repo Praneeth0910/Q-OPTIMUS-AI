@@ -243,6 +243,99 @@ def _measure_dfthcsos_angle_qubits(
     return widths
 
 
+def _official_dfthcsos_submission_sha256(
+    artifact: Path,
+    *,
+    official_root: Path,
+    use_wsl_runner: bool | None,
+) -> str:
+    """Recompute the official verifier's canonical circuits+NPZ submission hash."""
+    use_wsl = os.name == "nt" if use_wsl_runner is None else use_wsl_runner
+    verifier_root = Path(official_root).expanduser().resolve() / "verifiers"
+    kickmix_root = Path(
+        os.environ.get(
+            "Q_OPTIMUS_KICKMIX_PATH",
+            str(Path(official_root).expanduser().resolve() / "kickmix"),
+        )
+    ).expanduser().resolve()
+
+    if use_wsl:
+        python_path = _resolve_wsl_python()
+        search_path = (
+            f"{_to_wsl_path(verifier_root)}:"
+            f"{_to_wsl_path(kickmix_root)}"
+        )
+        code = (
+            "import json,sys; from pathlib import Path; "
+            "from dfthcsos.verify import load_circuits,load_tree_edges,submission_sha256; "
+            "root=Path(sys.argv[1]); circuits=load_circuits(root,format='auto'); "
+            "edges=load_tree_edges(None,root); "
+            "print(json.dumps({'submission_sha256':submission_sha256("
+            "circuits,root/'submission.npz',edges)}))"
+        )
+        command = [
+            "wsl.exe",
+            "-e",
+            "env",
+            f"PYTHONPATH={search_path}",
+            python_path,
+            "-c",
+            code,
+            _to_wsl_path(artifact),
+        ]
+        try:
+            completed = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=180,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise CandidateReceiptError(
+                f"Unable to recompute official DFTHCSOS submission hash in WSL: {exc}"
+            ) from exc
+        if completed.returncode != 0:
+            raise CandidateReceiptError(
+                "WSL official DFTHCSOS submission-hash recomputation failed: "
+                f"{completed.stderr.strip() or completed.stdout.strip()}"
+            )
+        try:
+            payload = json.loads(completed.stdout.strip().splitlines()[-1])
+        except (json.JSONDecodeError, IndexError) as exc:
+            raise CandidateReceiptError(
+                "WSL official DFTHCSOS submission-hash recomputation did not emit JSON"
+            ) from exc
+        digest = payload.get("submission_sha256") if isinstance(payload, dict) else None
+    else:
+        verifier_text = str(verifier_root)
+        kickmix_text = str(kickmix_root)
+        for entry in (verifier_text, kickmix_text):
+            if entry not in sys.path:
+                sys.path.insert(0, entry)
+        try:
+            from dfthcsos.verify import (
+                load_circuits,
+                load_tree_edges,
+                submission_sha256,
+            )
+            circuits = load_circuits(artifact, format="auto")
+            edges = load_tree_edges(None, artifact)
+            digest = submission_sha256(
+                circuits, artifact / "submission.npz", edges
+            )
+        except (ImportError, OSError, ValueError, RuntimeError) as exc:
+            raise CandidateReceiptError(
+                f"Unable to recompute official DFTHCSOS submission hash: {exc}"
+            ) from exc
+
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
+        raise CandidateReceiptError(
+            "Official DFTHCSOS verifier did not produce a valid submission SHA-256"
+        )
+    return digest.lower()
+
+
 def write_candidate_receipt(
     result: VerificationResult,
     *,
@@ -323,10 +416,16 @@ def write_candidate_receipt(
     verifier = _registered_verifier_path(task, official_root, verifier_path)
     verifier_sha256 = _sha256_file(verifier)
     angle_qubit_counts: tuple[int, ...] = ()
+    official_submission_sha256: str | None = None
     resource_metrics: dict[str, Any] = dict(result.resource_metrics or {})
 
     if task == "DFTHCSOS":
         angle_qubit_counts = _measure_dfthcsos_angle_qubits(
+            artifact,
+            official_root=Path(official_root).expanduser().resolve(),
+            use_wsl_runner=use_wsl_runner,
+        )
+        official_submission_sha256 = _official_dfthcsos_submission_sha256(
             artifact,
             official_root=Path(official_root).expanduser().resolve(),
             use_wsl_runner=use_wsl_runner,
@@ -382,6 +481,15 @@ def write_candidate_receipt(
                 "KickMix per-circuit widths disagree with the official verifier: "
                 f"measured max={measured_max}, reported max={reported_max}"
             )
+        reported_submission_sha256 = payload.get("submission_sha256")
+        if (
+            not isinstance(reported_submission_sha256, str)
+            or reported_submission_sha256.lower() != official_submission_sha256
+        ):
+            raise CandidateReceiptError(
+                "Raw official DFTHCSOS submission_sha256 does not match the "
+                "independently recomputed canonical submission hash"
+            )
         reported_circuits = payload.get("num_circuits")
         if (
             isinstance(reported_circuits, bool)
@@ -428,6 +536,7 @@ def write_candidate_receipt(
         "official_score": float(result.official_score),
         "verified_shots": result.verified_shots,
         "angle_qubit_counts": list(angle_qubit_counts),
+        "official_submission_sha256": official_submission_sha256,
         "command": list(result.command),
         "verification_parameters": dict(result.verification_parameters or {}),
         "resource_metrics": resource_metrics,
