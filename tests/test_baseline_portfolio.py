@@ -111,6 +111,8 @@ def _fixtures(tmp_path, monkeypatch):
         ),
     )
 
+    monkeypatch.setenv("Q_OPTIMUS_KICKMIX_PATH", str(kickmix))
+    monkeypatch.delenv("Q_OPTIMUS_WSL_PYTHON", raising=False)
     monkeypatch.setattr(workflow, "list_benchmarks", lambda: tuple(definitions.values()))
     monkeypatch.setattr(
         receipts,
@@ -218,13 +220,7 @@ def test_failed_packaged_reverification_prevents_final_pass(tmp_path, monkeypatc
             task = request.benchmark_id
             stage = "baseline" if request.candidate_id.startswith("baseline-reference") else "package"
             if stage == "package" and task == "DQI":
-                return super().run(
-                    SimpleNamespace(
-                        benchmark_id=task,
-                        candidate_id="package-failed-dqi",
-                        candidate_artifact=request.candidate_artifact,
-                    )
-                ) if False else self._failed(request)
+                return self._failed(request)
             return super().run(request)
 
         def _failed(self, request):
