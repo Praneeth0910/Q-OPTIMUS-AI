@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -30,6 +31,28 @@ VERIFIER_ENVIRONMENT_FILE = REPOSITORY_ROOT / "config" / "verifier-environment.t
 DEFAULT_OFFICIAL_ROOT = (
     REPOSITORY_ROOT / "data" / "google-verifiable-quantum-circuit-compilation"
 )
+
+
+def _terminate_native_process_group(process: subprocess.Popen[str]) -> bool:
+    """Kill the verifier's isolated process group and wait for the leader."""
+    if process.poll() is not None:
+        return True
+    if os.name == "posix":
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except OSError:
+            try:
+                process.kill()
+            except OSError:
+                pass
+            process.wait()
+            return False
+    else:
+        process.kill()
+    process.wait()
+    return True
 
 
 def _resolve_wsl_python() -> str:
@@ -227,6 +250,7 @@ class VerifierAdapter:
                     stderr=subprocess.PIPE,
                     text=True,
                     env=self._native_environment(),
+                    start_new_session=(os.name == "posix"),
                 )
                 stop_sampling = Event()
                 peak_memory = [None]
@@ -240,8 +264,13 @@ class VerifierAdapter:
                 stop_sampling.set()
                 sampler.join()
             except subprocess.TimeoutExpired:
-                process.kill()
+                cleanup_confirmed = _terminate_native_process_group(process)
                 stdout, stderr = process.communicate()
+                cleanup_note = (
+                    ""
+                    if cleanup_confirmed
+                    else "; verifier process-group cleanup could not be confirmed"
+                )
                 return VerificationResult(
                     benchmark_id=benchmark_id,
                     candidate_id=request.candidate_id,
@@ -256,7 +285,10 @@ class VerifierAdapter:
                     peak_memory_kb=peak_memory[0],
                     stdout=stdout,
                     stderr=stderr,
-                    error=f"Verifier timed out after {request.timeout_seconds} seconds",
+                    error=(
+                        f"Verifier timed out after {request.timeout_seconds} seconds"
+                        f"{cleanup_note}"
+                    ),
                     official_run=request.official,
                     command=command,
                 )
