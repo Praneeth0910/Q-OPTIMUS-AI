@@ -115,7 +115,12 @@ def collect_samples(
 
     tasks = [(1000 + index, None) for index in range(n_random)]
     tasks += [
-        (500000 + 100 * weight + index, weight)
+        (
+            1_000_000
+            + (weight - min_fixed_weight) * n_per_weight
+            + index,
+            weight,
+        )
         for weight in range(min_fixed_weight, 36)
         for index in range(n_per_weight)
     ]
