@@ -215,3 +215,16 @@ def test_campaign_refuses_to_overwrite_candidate_file(tmp_path):
             runtime=_runtime(),
             decoder_module=FakeDecoder,
         )
+
+
+def test_official_comparison_rejects_reduced_codeword_length(tmp_path):
+    with pytest.raises(ValueError, match="requires the full m=4095"):
+        campaign.run_v4_campaign(
+            official_root=tmp_path,
+            output=tmp_path / "candidate.kmb",
+            receipt=tmp_path / "receipt.json",
+            m=300,
+            authorize_official_verification=True,
+            runtime=_runtime(),
+            decoder_module=FakeDecoder,
+        )
