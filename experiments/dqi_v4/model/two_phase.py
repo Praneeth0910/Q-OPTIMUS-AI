@@ -121,12 +121,14 @@ def _validate_exception_state(
     if not isinstance(slots, tuple) or len(slots) != MAX_EXCEPTION_SLOTS:
         raise ValueError("slots must contain exactly two entries")
     if any(
-        isinstance(value, bool) or not isinstance(value, int)
+        isinstance(value, bool)
+        or not isinstance(value, int)
         or not 0 <= value < (1 << EXCEPTION_SLOT_BITS)
         for value in slots
     ):
         raise ValueError("slot values must be seven-bit integers")
-    if len({value for value in slots if value}) != sum(value != 0 for value in slots):
+    occupied = [value for value in slots if value]
+    if len(occupied) != len(set(occupied)):
         raise ValueError("stored exception indices must be unique")
     if (
         isinstance(overflow_count, bool)
@@ -140,7 +142,7 @@ def _validate_exception_state(
         or not 0 <= stored_count <= MAX_EXCEPTION_SLOTS
     ):
         raise ValueError("stored_count must be in [0, 2]")
-    if sum(value != 0 for value in slots) != stored_count:
+    if len(occupied) != stored_count:
         raise ValueError("stored_count does not match occupied exception slots")
     return slots, overflow_count, stored_count
 
@@ -159,7 +161,7 @@ def record_exception_event(
     stored_count: int,
     step_index: int,
 ) -> tuple[tuple[int, int], int, int]:
-    """Store the first two indices; count every later event as overflow."""
+    """Store the first two indices; count all later events as overflow."""
     slots, overflow_count, stored_count = _validate_exception_state(
         slots, overflow_count, stored_count
     )
@@ -179,7 +181,6 @@ def record_exception_event(
         if overflow_count >= MAX_EXCEPTION_OVERFLOW:
             raise OverflowError("exception overflow counter capacity exceeded")
         overflow_count += 1
-
     return slots, overflow_count, stored_count
 
 
@@ -189,7 +190,7 @@ def clear_exception_event(
     stored_count: int,
     step_index: int,
 ) -> tuple[tuple[int, int], int, int]:
-    """Reverse events in descending step order: overflow first, stored slots last."""
+    """Reverse events in descending order: overflow first, stored slots last."""
     slots, overflow_count, stored_count = _validate_exception_state(
         slots, overflow_count, stored_count
     )
@@ -207,5 +208,4 @@ def clear_exception_event(
         updated[slot_index] = 0
         slots = tuple(updated)
         stored_count -= 1
-
     return slots, overflow_count, stored_count
