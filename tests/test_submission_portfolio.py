@@ -98,7 +98,7 @@ def test_builds_exact_three_task_zip_and_report(tmp_path):
     report = json.loads(result.report_path.read_text(encoding="utf-8"))
     assert report["archive_sha256"] == result.archive_sha256
     assert report["candidates"]["DQI"]["candidate_id"] == "dqi-candidate"
-    assert result.report_path.read_text(encoding="utf-8").endswith("\\n")
+    assert result.report_path.read_text(encoding="utf-8").endswith("\n")
     assert not list(result.report_path.parent.glob(".*.tmp"))
 
 
