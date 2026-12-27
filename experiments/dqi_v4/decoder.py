@@ -16,7 +16,7 @@ Phase 2 (replay of the transition matrices from the right, popping the stash):
 
 Swap bits are not stored. Phase 1 recomputes swap_t after the step as
 (delta' <= 0) and (c_t != 0), which is exact except after a non-swap elimination with delta < 0;
-the step index of such a (rare) step is kept in a 7-qubit exception register X. Phase 2 runs delta
+the step index of such a (rare) step is kept in two 7-bit exception-index slots and a 7-bit total exception counter (21 qubits). Phase 2 runs delta
 backwards with the same rule, and clears swap_t with (delta_t >= 1) and (v_f(0) != 0).
 
 Forney: sigma_rev(X) = 0 marks an error at X = alpha^j, with value X^-70 omega_rev(X) / (X sigma_rev'(X)).
