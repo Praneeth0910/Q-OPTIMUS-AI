@@ -228,3 +228,17 @@ def test_official_comparison_rejects_reduced_codeword_length(tmp_path):
             runtime=_runtime(),
             decoder_module=FakeDecoder,
         )
+
+
+def test_campaign_refuses_to_overwrite_existing_receipt(tmp_path):
+    output = tmp_path / "candidate.kmb"
+    receipt = tmp_path / "receipt.json"
+    receipt.write_text("keep-this-receipt", encoding="utf-8")
+    with pytest.raises(FileExistsError, match="refusing to overwrite existing DQI v4 receipt"):
+        campaign.run_v4_campaign(
+            official_root=tmp_path,
+            output=output,
+            receipt=receipt,
+            runtime=_runtime(),
+            decoder_module=FakeDecoder,
+        )
