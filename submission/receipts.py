@@ -299,6 +299,19 @@ def write_candidate_receipt(
         raise CandidateReceiptError("Verifier stdout and stderr must be preserved as text")
 
     task = result.benchmark_id.upper()
+    benchmark = get_benchmark(task)
+    expected_shots = benchmark.baseline.resource_metrics.get("verified_shots")
+    if (
+        isinstance(expected_shots, bool)
+        or not isinstance(expected_shots, int)
+        or expected_shots <= 0
+        or result.verified_shots != expected_shots
+    ):
+        raise CandidateReceiptError(
+            f"{task} receipt requires the registered full-run shot count "
+            f"{expected_shots}; verifier reported {result.verified_shots}"
+        )
+
     artifact = _absolute_without_symlinks(artifact_path, label="Candidate artifact")
     actual_artifact_sha256 = _artifact_hash(artifact)
     if actual_artifact_sha256 != result.circuit_sha256.lower():
@@ -318,6 +331,20 @@ def write_candidate_receipt(
             official_root=Path(official_root).expanduser().resolve(),
             use_wsl_runner=use_wsl_runner,
         )
+        expected_circuits = benchmark.baseline.resource_metrics.get(
+            "number_of_angle_circuits"
+        )
+        if (
+            isinstance(expected_circuits, bool)
+            or not isinstance(expected_circuits, int)
+            or expected_circuits <= 0
+            or len(angle_qubit_counts) != expected_circuits
+        ):
+            raise CandidateReceiptError(
+                "DFTHCSOS ANGLE circuit count does not match the registered "
+                f"full-run structure: expected {expected_circuits}, "
+                f"measured {len(angle_qubit_counts)}"
+            )
         payload = _json_stdout(result.stdout)
         if str(payload.get("status", "")).upper() != "PASS":
             raise CandidateReceiptError("DFTHCSOS stdout does not contain an official PASS")
