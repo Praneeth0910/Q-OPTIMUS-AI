@@ -1,5 +1,7 @@
 # Q-OPTIMUS-AI — Autonomous Optimization Implementation Plan
 
+> **Historical-plan notice (2026-12-27):** This v1.0.0 document records a read-only audit of commit `32e9e3e` dated 2025-11-20. Its repository tree, branch/HEAD values, target score, environment paths, test counts, phase labels, and approval gates are historical snapshots—not current facts or instructions. Use `GOAL.md` and `docs/PROJECT_STATUS_2026-12-27.md` for current mission and implementation status, and `docs/GOOGLE_QUANTUM_AI_EXECUTION_BLUEPRINT.md` for the current technical milestone framework. Do not act on this document's old "First Implementation Task" without reconciling it against the current source tree and owner-set goal.
+
 **Repository:** `D:\Projects\Q-OPTIMUS-AI`  
 **GitHub:** https://github.com/Praneeth0910/Q-OPTIMUS-AI  
 **Competition:** Google Quantum AI — Verifiable Quantum Circuit Compilation  

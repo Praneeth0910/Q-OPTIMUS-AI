@@ -26,22 +26,26 @@ The final ZIP must contain:
 
 Scoring takes approximately 45 minutes. Kaggle competition rules, official verifier code, and the current downloadable competition assets override this summary if they differ.
 
-## 2. Current repository state observed during this audit
+## 2. Current repository state and delivery status
 
-The existing codebase already has useful infrastructure:
-- Main/researcher LLM agents, developer tools, and run transcript viewer.
-- Benchmark registry and YAML baseline records.
-- Verifier adapter and WSL verifier runner.
-- Candidate structural validation, resource analysis, score helpers, Pareto archive, and SQLite experiment tracker.
-- Strategy and Phase 3 agent interfaces.
+The current source-of-truth status is maintained in `docs/PROJECT_STATUS_2026-12-27.md`. The repository's current main head at the time of that report is `aededd6c575dac2c8ddc4cc7d7a9c0558f7af186` (merge of PR #38).
 
-Critical incomplete or risky areas documented in `implementation_plan.md` and source:
-- `UnimplementedCandidateGenerator.generate()` intentionally raises `NotImplementedError`.
-- Phase 3 orchestration defaults to disabled; the MainAgent does not yet run an end-to-end candidate campaign.
-- The existing structural validator on `main` still has an older fixed-ten-`.kmb` limitation; PR #6 proposes dynamic ANGLE discovery, `.kmb`/`.kmx` support and NPZ structural checks. Verify/merge only after test acceptance.
-- The first verified-only portfolio packager now exists under `submission/portfolio.py`, but its JSON verifier receipts are provenance metadata rather than cryptographic proof, and a real baseline-only archive has not yet been validated.
-- The experiment runner still needs explicit operational gates, durable verifier receipts, resource preflight and a trusted end-to-end campaign integration.
-- Baseline figures in YAML are historical records. Recompute them with the checked-out official verifier and reference artifacts; do not present them as current reproduced results until then.
+### Implemented and merged
+- Candidate portfolio validation covers supported `.kmb`/`.kmx` artifacts, dynamic DFTHCSOS ANGLE discovery/continuity, required NPZ keys and structural constraints, and measured ANGLE width limits.
+- `submission.receipts` writes content-bound verifier provenance, checks the registered verifier and artifact digest, and preserves raw stdout/stderr plus run metadata. A JSON receipt is not a cryptographic signature and does not independently prove that a caller ran the full workload.
+- `scripts/run_baseline_portfolio.py` provides the authorized baseline-only full-run and clean-package round-trip workflow, including serial task execution, the DQI lock, full-shot checks, receipt creation, deterministic ZIP validation, extraction, and verifier re-runs.
+- `scripts/fetch_competition_assets.py` records a local download manifest. PR #38 added strict pre-verification validation of the manifest schema, exact required-asset inventory, safe canonical paths, symlink rejection, file sizes, and SHA-256 digests.
+- The test workflow includes general tests, focused DQI v4 acceptance, and a post-merge verifier/portfolio acceptance job.
+
+### Still incomplete
+- `UnimplementedCandidateGenerator.generate()` remains a stub.
+- Phase 3 orchestration remains disabled by default.
+- `MainAgent` is not wired to run autonomous campaigns.
+- No successful official reference baseline or baseline-only ZIP round-trip has been evidenced in the current session. The merged workflow is implemented but must not be described as executed or passed until its raw official outputs are available.
+- No official candidate optimization score has been achieved or claimed.
+
+### CI evidence boundary
+As of 2026-12-27, the GitHub Actions workflow is active and exposes `workflow_dispatch`, but the GitHub API reported zero workflow runs and zero commit statuses for the current main merge commit. Therefore there is no CI PASS to report. Use the Actions UI to run the **Run Tests** workflow manually if automatic push-triggered runs remain absent, then record the exact run URL and job conclusions.
 
 ## 3. Operating principles
 
@@ -67,11 +71,10 @@ Critical incomplete or risky areas documented in `implementation_plan.md` and so
 - Exit only when all three baseline tasks reproduce PASS and the official scores within documented tolerances.
 
 ### M1 — Close the correctness and submission pipeline (P0)
-- Make artifact validation match the official contract exactly, including `.kmb`/`.kmx`, dynamic DFTHCSOS circuit count, contiguous indices, required NPZ keys, array shapes/dtypes/finiteness, and angle width <= 128.
-- Build a portfolio assembler that accepts only verified candidates and baseline fallbacks, creates the exact ZIP layout, and validates the ZIP after writing.
-- Add tests for missing files, index gaps, unsupported extensions, corrupted NPZ, path traversal, extra files, and incomplete candidate sets.
-- Test the final ZIP against the official verifier/scoring path.
-- Exit only when a baseline-only ZIP reproduces the same three baseline results.
+The implementation work for candidate validation, content-bound verifier receipts, deterministic packaging, asset-manifest verification, and the baseline-only round-trip runner is merged. Do not reopen completed implementation work without a failing regression or concrete official-contract discrepancy.
+- Preserve the exact `.kmb`/`.kmx` contract, dynamic contiguous DFTHCSOS ANGLE set, required NPZ arrays/shapes/dtypes/finiteness, and angle width <= 128.
+- Keep regression tests for missing files, index gaps, unsupported extensions, corrupted NPZ, path traversal, symlinks, extra/unlisted files, digest mismatches, incomplete candidates, and failed/partial official runs.
+- Remaining exit gate: run the complete baseline-only workflow using the official assets and pinned KickMix runtime; pass the three reference verifiers, deterministic ZIP checks, clean extraction, and all three extracted-package verifier re-runs. Preserve exact evidence. This gate has not yet been demonstrated.
 
 ### M2 — Make experiments durable, safe, and comparable (P0)
 - Ensure every run is immutable and idempotent; archive results and logs.
@@ -125,15 +128,15 @@ Because the global score is a geometric mean, a proportional cost reduction on a
 - Run the notebook from a clean environment with no developer-machine paths or secrets.
 - Owner reviews final ZIP and notebook before explicit Kaggle submission.
 
-## 5. First implementation priorities
+## 5. Current execution priorities
 
-1. Read the complete current official Kaggle Rules, Evaluation, Data, and Code pages. Capture a dated snapshot and hashes.
-2. Confirm official assets are present in this checkout; the prior repository audit states they were absent at that time. Download/prepare them through the documented Kaggle workflow, never by inventing a path.
-3. Run baseline reproduction on all three tracks.
-4. Fix the validator and build the portfolio assembler; this is the highest leverage integration blocker.
-5. Wire the safe campaign loop with candidate-generator plugins, experiment budgets, persistence, and verified-only promotion.
-6. Implement one measurable optimization per task, then benchmark and compare the normalized cost.
-7. Publish a reproducible Kaggle notebook and iterate against the leaderboard.
+1. Complete the owner-side Kaggle Rules acceptance and local Kaggle CLI authentication.
+2. Download the official competition assets with `scripts/fetch_competition_assets.py`; review asset provenance and generated manifest.
+3. Configure the Linux x86-64 KickMix interpreter/module path and run `scripts/run_baseline_portfolio.py` in authorized WSL or native mode.
+4. Reconcile the three full reference-verifier outputs, raw logs, resource metrics, environment versions, and cost calculations. Do not mark Phase 0 complete until the baseline-only ZIP also passes clean extraction and all three verifier re-runs.
+5. Only after that evidence gate, close any discovered validator/metric discrepancies and implement the deterministic campaign runtime. Candidate generation, Phase 3 orchestration, and MainAgent campaign dispatch remain incomplete.
+6. Develop task-specific optimization hypotheses and generators in measured, bounded experiments. Promote only official full-run PASS candidates tied to immutable artifact hashes.
+7. Prepare a clean, reproducible Kaggle notebook/ZIP for owner review. Submission/publication remains owner-approved only.
 
 ## 6. Acceptance gates
 
