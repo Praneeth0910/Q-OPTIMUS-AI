@@ -552,47 +552,70 @@ def run_baseline_portfolio(
             "DFTHCSOS": extracted_root / "dfthcsos",
         }
         for task in ("INVSQRT", "DQI", "DFTHCSOS"):
-            definition = definitions[task]
             artifact = task_artifacts[task]
-            result = _run_one(
-                definition=definition,
-                artifact=artifact,
-                candidate_id=f"baseline-zip-recheck-{task.lower()}",
-                repository_root=repo_root,
-                timeout_seconds=float(timeout_seconds),
-                use_wsl_runner=use_wsl_runner,
-                adapter=verifier_adapter,
-                lock_path=lock_path,
-            )
-            record = _record_result(
-                result, stage="package-reverification", artifact=artifact,
-                log_dir=package_logs
-            )
-            report["package_verifications"].append(record)
-            receipt_hash = candidates[task].artifact_sha256
-            if result.circuit_sha256 != receipt_hash:
-                package_failures.append(
-                    f"{task}: packaged artifact hash changed "
-                    f"(receipt={receipt_hash}, verifier={result.circuit_sha256})"
+            try:
+                result = _run_one(
+                    definition=definitions[task],
+                    artifact=artifact,
+                    candidate_id=f"baseline-zip-recheck-{task.lower()}",
+                    repository_root=repo_root,
+                    timeout_seconds=float(timeout_seconds),
+                    use_wsl_runner=use_wsl_runner,
+                    adapter=verifier_adapter,
+                    lock_path=lock_path,
                 )
-            expected_shots = definitions[task].baseline.resource_metrics.get("verified_shots")
-            if (
-                isinstance(expected_shots, bool)
-                or not isinstance(expected_shots, int)
-                or expected_shots <= 0
-                or result.status is not VerificationStatus.PASS
-                or result.official_run is not True
-                or result.verifier_exit_code != 0
-                or result.official_score is None
-                or result.verified_shots != expected_shots
-            ):
-                package_failures.append(
-                    f"{task}: packaged artifact did not produce a full PASS "
-                    f"(expected verified_shots={expected_shots}, "
-                    f"observed={result.verified_shots}, status={result.status.value})"
+                record = _record_result(
+                    result,
+                    stage="package-reverification",
+                    artifact=artifact,
+                    log_dir=package_logs,
                 )
-                continue
-            package_costs[task] = float(result.official_score)
+                report["package_verifications"].append(record)
+                receipt_hash = candidates[task].artifact_sha256
+                if result.circuit_sha256 != receipt_hash:
+                    package_failures.append(
+                        f"{task}: packaged artifact hash changed "
+                        f"(receipt={receipt_hash}, verifier={result.circuit_sha256})"
+                    )
+                    continue
+
+                expected_shots = definitions[task].baseline.resource_metrics.get(
+                    "verified_shots"
+                )
+                full_pass = (
+                    isinstance(expected_shots, int)
+                    and not isinstance(expected_shots, bool)
+                    and expected_shots > 0
+                    and result.status is VerificationStatus.PASS
+                    and result.official_run is True
+                    and result.verifier_exit_code == 0
+                    and isinstance(result.official_score, (int, float))
+                    and not isinstance(result.official_score, bool)
+                    and math.isfinite(float(result.official_score))
+                    and float(result.official_score) > 0
+                    and result.verified_shots == expected_shots
+                )
+                if not full_pass:
+                    package_failures.append(
+                        f"{task}: packaged artifact did not produce a full PASS "
+                        f"(expected verified_shots={expected_shots}, "
+                        f"observed={result.verified_shots}, status={result.status.value}, "
+                        f"score={result.official_score})"
+                    )
+                    continue
+                package_costs[task] = float(result.official_score)
+            except Exception as exc:
+                message = f"{type(exc).__name__}: {exc}"
+                package_failures.append(f"{task}: {message}")
+                report["package_verifications"].append(
+                    {
+                        "stage": "package-reverification",
+                        "benchmark_id": task,
+                        "status": "ERROR",
+                        "error": message,
+                        "artifact_path": str(artifact),
+                    }
+                )
     except Exception as exc:
         package_failures.append(f"{type(exc).__name__}: {exc}")
     finally:
