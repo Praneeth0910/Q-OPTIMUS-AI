@@ -241,6 +241,19 @@ def run_v4_campaign(
         )
 
     root = _resolve_official_root(official_root)
+    output_path = output.expanduser().resolve()
+    receipt_path = receipt.expanduser().resolve()
+    if output_path == receipt_path:
+        raise ValueError("candidate artifact and JSON receipt must use different paths")
+    if output_path.exists():
+        raise FileExistsError(
+            f"refusing to overwrite existing DQI v4 candidate: {output_path}"
+        )
+    if receipt_path.exists():
+        raise FileExistsError(
+            f"refusing to overwrite existing DQI v4 receipt: {receipt_path}"
+        )
+
     if runtime is None:
         km, verifier, runtime_hashes = _load_local_runtime(root)
     else:
@@ -250,11 +263,6 @@ def run_v4_campaign(
         from experiments.dqi_v4 import decoder as decoder_module
 
     candidate = decoder_module.build_circuit(m=m, n=n, degree=degree)
-    output_path = output.expanduser().resolve()
-    if output_path.exists():
-        raise FileExistsError(
-            f"refusing to overwrite existing DQI v4 candidate: {output_path}"
-        )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_format = "kmx" if output_path.suffix.lower() == ".kmx" else "kmb"
     candidate.to_file(str(output_path), format=output_format)
@@ -341,11 +349,6 @@ def run_v4_campaign(
             for row in results
         )
 
-    receipt_path = receipt.expanduser().resolve()
-    if receipt_path.exists():
-        raise FileExistsError(
-            f"refusing to overwrite existing DQI v4 receipt: {receipt_path}"
-        )
     _atomic_json(receipt_path, payload)
     return payload
 
