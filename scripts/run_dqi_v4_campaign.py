@@ -290,6 +290,12 @@ def run_v4_campaign(
             "packed_polynomial_registers": int(decoder_module.PACKED_LEN),
             "stash_slots": n,
             "exception_register_bits": int(decoder_module.X_BITS),
+            "exception_slot_bits": int(
+                getattr(decoder_module, "EXCEPTION_SLOT_BITS", decoder_module.X_BITS)
+            ),
+            "max_exception_slots": int(
+                getattr(decoder_module, "MAX_EXCEPTION_SLOTS", 1)
+            ),
             "register_bounds": str(
                 Path(decoder_module.__file__).resolve().with_name("bounds_k20.json")
             ),
