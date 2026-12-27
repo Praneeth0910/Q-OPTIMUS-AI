@@ -191,7 +191,7 @@ def _verify_pair(
     for salt in salts:
         common_seed = int.from_bytes(
             hashlib.sha256(
-                b"Q-OPTIMUS-DQI-COMPARISON\\0" + salt.encode("utf-8")
+                b"Q-OPTIMUS-DQI-COMPARISON|" + salt.encode("utf-8")
             ).digest()[:8],
             "little",
         )
