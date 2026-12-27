@@ -437,15 +437,21 @@ def run_baseline_portfolio(
                 result, stage="baseline", artifact=item["artifact"], log_dir=logs
             )
             report["baseline_verifications"].append(record)
+            expected_shots = definition.baseline.resource_metrics.get("verified_shots")
             if (
-                result.status is not VerificationStatus.PASS
+                isinstance(expected_shots, bool)
+                or not isinstance(expected_shots, int)
+                or expected_shots <= 0
+                or result.status is not VerificationStatus.PASS
                 or result.official_run is not True
                 or result.verifier_exit_code != 0
                 or result.official_score is None
-                or result.verified_shots is None
+                or result.verified_shots != expected_shots
             ):
                 failures.append(
-                    f"{task}: official reference verifier did not produce a complete PASS"
+                    f"{task}: official reference verifier did not produce a full PASS "
+                    f"(expected verified_shots={expected_shots}, "
+                    f"observed={result.verified_shots}, status={result.status.value})"
                 )
                 continue
 
@@ -559,14 +565,22 @@ def run_baseline_portfolio(
                     f"{task}: packaged artifact hash changed "
                     f"(receipt={receipt_hash}, verifier={result.circuit_sha256})"
                 )
+            expected_shots = definitions[task].baseline.resource_metrics.get("verified_shots")
             if (
-                result.status is not VerificationStatus.PASS
+                isinstance(expected_shots, bool)
+                or not isinstance(expected_shots, int)
+                or expected_shots <= 0
+                or result.status is not VerificationStatus.PASS
                 or result.official_run is not True
                 or result.verifier_exit_code != 0
                 or result.official_score is None
-                or result.verified_shots is None
+                or result.verified_shots != expected_shots
             ):
-                package_failures.append(f"{task}: packaged artifact did not produce a full PASS")
+                package_failures.append(
+                    f"{task}: packaged artifact did not produce a full PASS "
+                    f"(expected verified_shots={expected_shots}, "
+                    f"observed={result.verified_shots}, status={result.status.value})"
+                )
                 continue
             package_costs[task] = float(result.official_score)
     except Exception as exc:
