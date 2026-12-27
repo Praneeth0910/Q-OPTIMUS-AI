@@ -28,23 +28,23 @@ _REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPOSITORY_ROOT))
 
-from benchmarks.registry import list_benchmarks
-from scripts.fetch_competition_assets import MANIFEST_NAME, REQUIRED_ASSETS
-from evaluation.dqi_lock import dqi_exclusive_lock
-from evaluation.verifier_adapter import (
+from benchmarks.registry import list_benchmarks  # noqa: E402
+from scripts.fetch_competition_assets import MANIFEST_NAME, REQUIRED_ASSETS  # noqa: E402
+from evaluation.dqi_lock import dqi_exclusive_lock  # noqa: E402
+from evaluation.verifier_adapter import (  # noqa: E402
     REPOSITORY_ROOT,
     VerificationRequest,
     VerificationResult,
     VerificationStatus,
     VerifierAdapter,
 )
-from submission.portfolio import (
+from submission.portfolio import (  # noqa: E402
     CandidateManifest,
     assemble_submission,
     load_candidate_manifest,
 )
-from submission import receipts
-from submission.receipts import write_candidate_receipt
+from submission import receipts  # noqa: E402
+from submission.receipts import write_candidate_receipt  # noqa: E402
 
 COMPETITION_SLUG = "google-verifiable-quantum-circuit-compilation"
 DEFAULT_OFFICIAL_ROOT = REPOSITORY_ROOT / "data" / COMPETITION_SLUG
