@@ -8,6 +8,7 @@ import pytest
 from scripts.run_official_baselines import (
     _asset_relative_path,
     _atomic_json,
+    _resolve_official_asset,
     _verifier_path,
     artifact_sha256,
     run_baseline_audit,
@@ -79,4 +80,70 @@ def test_audit_fails_before_execution_when_assets_are_missing(tmp_path: Path):
             raise AssertionError("verifier must not run without official assets")
 
     with pytest.raises(FileNotFoundError, match="asset root is missing"):
-        run_baseline_audit(official_root=tmp_path / "missing", adapter=NeverRun())
+        run_baseline_audit(
+            official_root=tmp_path / "missing",
+            adapter=NeverRun(),
+            authorized=True,
+        )
+
+
+def test_directory_hash_frames_file_boundaries(tmp_path: Path):
+    combined = tmp_path / "combined"
+    split = tmp_path / "split"
+    combined.mkdir()
+    split.mkdir()
+    (combined / "a").write_bytes(b"alpha\x00b\x00beta")
+    (split / "a").write_bytes(b"alpha")
+    (split / "b").write_bytes(b"beta")
+    assert artifact_sha256(combined) != artifact_sha256(split)
+
+
+def test_file_hash_rejects_top_level_symlink(tmp_path: Path):
+    target = tmp_path / "target.kmb"
+    target.write_bytes(b"candidate")
+    link = tmp_path / "candidate.kmb"
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("symlinks are unavailable")
+    with pytest.raises(ValueError, match="symlink"):
+        artifact_sha256(link)
+
+
+def test_reference_path_rejects_traversal_after_competition_prefix():
+    with pytest.raises(ValueError, match="parent traversal"):
+        _asset_relative_path(
+            "data/google-verifiable-quantum-circuit-compilation/../../outside.kmb"
+        )
+
+
+def test_reference_path_rejects_windows_absolute_and_backslash_paths():
+    with pytest.raises(ValueError, match="relative"):
+        _asset_relative_path(
+            "C:/data/google-verifiable-quantum-circuit-compilation/ref.kmb"
+        )
+    with pytest.raises(ValueError, match="POSIX-style"):
+        _asset_relative_path(
+            r"data\\google-verifiable-quantum-circuit-compilation\\ref.kmb"
+        )
+
+
+def test_official_asset_resolution_rejects_symlink_components(tmp_path: Path):
+    root = tmp_path / "official"
+    verifier_dir = root / "verifiers"
+    verifier_dir.mkdir(parents=True)
+    outside = tmp_path / "outside.py"
+    outside.write_text("print('not official')", encoding="utf-8")
+    try:
+        (verifier_dir / "verify.py").symlink_to(outside)
+    except OSError:
+        pytest.skip("symlinks are unavailable")
+    with pytest.raises(ValueError, match="symlink"):
+        _resolve_official_asset(root, Path("verifiers/verify.py"), label="Verifier")
+
+
+def test_baseline_audit_requires_explicit_api_authorization(tmp_path: Path):
+    with pytest.raises(PermissionError, match="authorized=True"):
+        run_baseline_audit(official_root=tmp_path / "missing")
+
+

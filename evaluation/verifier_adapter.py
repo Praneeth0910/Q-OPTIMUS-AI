@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -30,6 +31,28 @@ VERIFIER_ENVIRONMENT_FILE = REPOSITORY_ROOT / "config" / "verifier-environment.t
 DEFAULT_OFFICIAL_ROOT = (
     REPOSITORY_ROOT / "data" / "google-verifiable-quantum-circuit-compilation"
 )
+
+
+def _terminate_native_process_group(process: subprocess.Popen[str]) -> bool:
+    """Kill the verifier's isolated process group and wait for the leader."""
+    if process.poll() is not None:
+        return True
+    if os.name == "posix":
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except OSError:
+            try:
+                process.kill()
+            except OSError:
+                pass
+            process.wait()
+            return False
+    else:
+        process.kill()
+    process.wait()
+    return True
 
 
 def _resolve_wsl_python() -> str:
@@ -227,6 +250,7 @@ class VerifierAdapter:
                     stderr=subprocess.PIPE,
                     text=True,
                     env=self._native_environment(),
+                    start_new_session=(os.name == "posix"),
                 )
                 stop_sampling = Event()
                 peak_memory = [None]
@@ -240,8 +264,13 @@ class VerifierAdapter:
                 stop_sampling.set()
                 sampler.join()
             except subprocess.TimeoutExpired:
-                process.kill()
+                cleanup_confirmed = _terminate_native_process_group(process)
                 stdout, stderr = process.communicate()
+                cleanup_note = (
+                    ""
+                    if cleanup_confirmed
+                    else "; verifier process-group cleanup could not be confirmed"
+                )
                 return VerificationResult(
                     benchmark_id=benchmark_id,
                     candidate_id=request.candidate_id,
@@ -256,7 +285,10 @@ class VerifierAdapter:
                     peak_memory_kb=peak_memory[0],
                     stdout=stdout,
                     stderr=stderr,
-                    error=f"Verifier timed out after {request.timeout_seconds} seconds",
+                    error=(
+                        f"Verifier timed out after {request.timeout_seconds} seconds"
+                        f"{cleanup_note}"
+                    ),
                     official_run=request.official,
                     command=command,
                 )
@@ -504,12 +536,27 @@ def _wsl_runner_path() -> Path:
 
 
 def _digest(path: Path) -> str:
+    """Hash file and directory artifacts using the repository-wide canonical format."""
+    if path.is_symlink():
+        raise ValueError(f"Candidate artifact must not be a symlink: {path}")
     if path.is_dir():
         digest = hashlib.sha256()
-        for child in sorted(item for item in path.rglob("*") if item.is_file()):
-            digest.update(child.relative_to(path).as_posix().encode())
-            digest.update(child.read_bytes())
+        entries = [path, *path.rglob("*")]
+        for entry in entries:
+            if entry.is_symlink():
+                raise ValueError(f"Candidate artifact contains a symlink: {entry}")
+        files = sorted(item for item in entries if item.is_file())
+        for child in files:
+            relative = child.relative_to(path).as_posix().encode("utf-8")
+            digest.update(len(relative).to_bytes(8, "big"))
+            digest.update(relative)
+            digest.update(child.stat().st_size.to_bytes(8, "big"))
+            with child.open("rb") as handle:
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    digest.update(chunk)
         return digest.hexdigest()
+    if not path.is_file():
+        raise FileNotFoundError(f"Candidate artifact does not exist: {path}")
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
