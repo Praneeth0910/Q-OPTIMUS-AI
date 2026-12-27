@@ -34,17 +34,15 @@ from . import _paths  # noqa: F401  (local competition asset paths)
 import kickmix as km
 
 from . import tower
-from .exception_slots import (
-    EXCEPTION_COUNT_BITS,
-    EXCEPTION_SLOT_BITS,
-    MAX_EXCEPTION_SLOTS,
-)
 from .gf4_mul import terms_mul4096_gf4
 
 N_SYN = 70
 DEG = 12
 DELTA_BITS = 7
 PACKED_LEN = 143                # registers of the packed f/g array at the start of phase 1
+EXCEPTION_SLOT_BITS = 7
+MAX_EXCEPTION_SLOTS = 2
+EXCEPTION_COUNT_BITS = 7
 EXCEPTION_SLOTS_BITS = EXCEPTION_SLOT_BITS * MAX_EXCEPTION_SLOTS
 X_BITS = EXCEPTION_SLOTS_BITS + EXCEPTION_COUNT_BITS
 BOUNDS = json.loads((Path(__file__).with_name('bounds_k20.json')).read_text())
