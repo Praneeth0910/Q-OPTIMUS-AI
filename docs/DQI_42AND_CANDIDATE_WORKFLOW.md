@@ -31,7 +31,9 @@ DQI verifier, add:
 
 The harness then loads the official baseline sample circuit and evaluates
 both baseline and 42-AND candidate with the same shot count, batch size,
-confidence parameter and salt. It records both results and the
+confidence parameter and deterministic seed derived from the salt. Each
+baseline/candidate pair therefore receives the same sampled syndromes and
+simulator randomness. It records both results, the common seed and the
 baseline_score/candidate_score ratio for every salt. It never submits to Kaggle.
 
 Use the full default 102,400 shots and batch size 256 for meaningful
