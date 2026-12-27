@@ -19,16 +19,16 @@ import numpy as np
 from .. import _paths  # noqa: E402,F401
 from . import gf  # noqa: E402
 from .two_phase import N, phase1  # noqa: E402
+from evaluation.dqi_sampling import optimal_dqi_weight_probabilities
 
+WEIGHT_PROBABILITIES = optimal_dqi_weight_probabilities()
 BOUNDS = json.loads((Path(__file__).resolve().parents[1] / 'bounds_k20.json').read_text())
 PACKED_LEN = 143
 
 
 def check(seed):
-    from evaluation.dqi_sampling import optimal_dqi_weight_probabilities
-    probs = optimal_dqi_weight_probabilities()
     rng = np.random.default_rng(seed)
-    S, _, pos, _ = gf.sample(rng, probs=probs)
+    S, _, pos, _ = gf.sample(rng, probs=WEIGHT_PROBABILITIES)
     _, _, stash_ref, swaps_ref, rec = phase1(S)
     A = [1] + [0] * (PACKED_LEN - 1 - N) + list(S)
     delta, packed_ok = 1, True
