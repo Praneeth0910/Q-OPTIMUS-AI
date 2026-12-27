@@ -428,7 +428,9 @@ def run_baseline_portfolio(
     receipt_dir = target_dir / "receipts"
     logs.mkdir(parents=True, exist_ok=True)
     receipt_dir.mkdir(parents=True, exist_ok=True)
-    lock_path = target_dir / ".locks" / "dqi-verifier.lock"
+    # One lock path for the entire checkout: per-run locks would not serialize
+    # two independent campaign invocations.
+    lock_path = repo_root / ".runtime" / "locks" / "dqi-verifier.lock"
     definitions = {d.benchmark_id: d for d in list_benchmarks()}
     candidates: dict[str, CandidateManifest] = {}
     reference_costs: dict[str, float] = {}
