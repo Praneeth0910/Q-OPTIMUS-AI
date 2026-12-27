@@ -249,3 +249,61 @@ def test_failed_packaged_reverification_prevents_final_pass(tmp_path, monkeypatc
     assert report["status"] == "PACKAGE_REVERIFICATION_FAILED"
     assert (output_dir / "submission.zip").is_file()
     assert report["failures"]
+
+
+def test_partial_reference_pass_does_not_create_full_run_receipt(tmp_path, monkeypatch):
+    official_root, repository_root = _fixtures(tmp_path, monkeypatch)
+
+    class PartialReferenceDqi(FakeAdapter):
+        def run(self, request):
+            result = super().run(request)
+            if (
+                request.candidate_id.startswith("baseline-reference")
+                and request.benchmark_id == "DQI"
+            ):
+                return VerificationResult(
+                    **{**result.__dict__, "verified_shots": result.verified_shots - 1}
+                )
+            return result
+
+    output_dir = tmp_path / "partial-reference"
+    report = workflow.run_baseline_portfolio(
+        official_root=official_root,
+        output_dir=output_dir,
+        repository_root=repository_root,
+        authorize_official_verification=True,
+        use_wsl_runner=False,
+        adapter=PartialReferenceDqi(),
+    )
+    assert report["status"] == "BASELINE_VERIFICATION_FAILED"
+    assert not (output_dir / "receipts" / "dqi.json").exists()
+    assert not (output_dir / "submission.zip").exists()
+
+
+def test_partial_package_pass_does_not_count_as_final_portfolio_pass(tmp_path, monkeypatch):
+    official_root, repository_root = _fixtures(tmp_path, monkeypatch)
+
+    class PartialPackageDqi(FakeAdapter):
+        def run(self, request):
+            result = super().run(request)
+            if (
+                request.candidate_id.startswith("baseline-zip-recheck")
+                and request.benchmark_id == "DQI"
+            ):
+                return VerificationResult(
+                    **{**result.__dict__, "verified_shots": result.verified_shots - 1}
+                )
+            return result
+
+    output_dir = tmp_path / "partial-package"
+    report = workflow.run_baseline_portfolio(
+        official_root=official_root,
+        output_dir=output_dir,
+        repository_root=repository_root,
+        authorize_official_verification=True,
+        use_wsl_runner=False,
+        adapter=PartialPackageDqi(),
+    )
+    assert report["status"] == "PACKAGE_REVERIFICATION_FAILED"
+    assert report["portfolio_score"] is None
+    assert (output_dir / "submission.zip").is_file()
