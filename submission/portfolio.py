@@ -383,9 +383,12 @@ def _validate_dfthcsos_candidate(
         raise PortfolioBuildError(
             "angle_qubit_counts must contain one verifier-measured width per ANGLE circuit"
         )
-    if any(width <= 0 or width > 128 for width in manifest.angle_qubit_counts):
+    if any(
+        isinstance(width, bool) or not isinstance(width, int) or width <= 0 or width > 128
+        for width in manifest.angle_qubit_counts
+    ):
         raise PortfolioBuildError(
-            "Every ANGLE circuit must have a verifier-measured width in [1, 128]"
+            "Every ANGLE circuit must have a verifier-measured integer width in [1, 128]"
         )
 
     outputs = [(circuits[index], f"dfthcsos/{circuits[index].name}") for index in indices]
