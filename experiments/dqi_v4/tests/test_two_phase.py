@@ -1,7 +1,4 @@
 """The submitted two-phase decoder (v4): classical model on random shots, and the full circuit on verifier shots."""
-import sys
-from pathlib import Path
-
 import pytest
 
 import numpy as np  # noqa: E402
@@ -10,8 +7,8 @@ from ..model import gf, two_phase  # noqa: E402
 
 
 def test_model_decodes_random_shots():
-    from dqi import verify_submission_dqi as V
-    probs = V.optimal_dqi_weights(4095, 35, 12, 2016) ** 2
+    from evaluation.dqi_sampling import optimal_dqi_weight_probabilities
+    probs = optimal_dqi_weight_probabilities()
     rng = np.random.default_rng(5)
     for _ in range(100):
         S, _, pos, vals = gf.sample(rng, probs=probs)
@@ -25,7 +22,7 @@ def test_model_decodes_random_shots():
 @pytest.mark.slow
 def test_full_circuit_on_verifier_shots():
     from dqi import verify_submission_dqi as V
-    import decoder
+    from .. import decoder
     circuit = decoder.build_circuit()                       # ~30 s
     spec = V.ProblemSpecDQI.benchmark_instance(num_shots=2560)   # fewer shots fail the 2^-128 bound
     out = V.verify(circuit, spec, seed=3, max_workers=1)
