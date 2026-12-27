@@ -364,9 +364,7 @@ class TwoPhaseDecoder:
             )
             temporary = b.alloc_qubits(1)[0]
             b.init_and(ctrl, overflow_zero, temporary)
-            b.x(stored_match)
             b.init_and(temporary, stored_match, slot_controls[slot])
-            b.x(stored_match)
             b.free(temporary)
             clean_overflow_zero()
             clean_stored_match()
@@ -384,9 +382,7 @@ class TwoPhaseDecoder:
             )
             temporary = b.alloc_qubits(1)[0]
             b.init_and(ctrl, overflow_zero, temporary)
-            b.x(stored_match)
             b.del_and(temporary, stored_match, slot_controls[slot])
-            b.x(stored_match)
             b.free(temporary)
             clean_overflow_zero()
             clean_stored_match()
