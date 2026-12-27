@@ -43,9 +43,11 @@ summary reports 5–11 failures and an average improvement around 6.31×.
 
 Those are the upstream author's published results. They have **not** been
 replicated by this repository, and they are not asserted as our candidate's
-resources or score. The register layout intentionally excludes some low-error
-shots (weights below 20) and may also fail on a rare double-exception case;
-the official verifier's multi-salt result is the acceptance gate.
+resources or score. The original k_min=20 layout excludes low-error shots and a one-slot
+exception register cannot represent two exceptional steps. The separate
+two-slot branch tests that limitation; shots with three or more exceptions
+remain outside its representable domain. The official verifier's multi-salt
+result is the acceptance gate.
 
 ## Local validation sequence
 
