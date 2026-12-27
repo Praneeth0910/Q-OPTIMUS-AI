@@ -49,6 +49,10 @@ jobs:
       run: |
         pytest tests/ -v --tb=short --maxfail=5
 
+    - name: Run DQI v4 classical and campaign acceptance tests
+      run: |
+        pytest experiments/dqi_v4/tests/test_two_phase.py experiments/dqi_v4/tests/test_campaign.py -m "not slow" -v --tb=short --maxfail=5
+
     - name: Generate coverage report (optional)
       if: success()
       run: |
