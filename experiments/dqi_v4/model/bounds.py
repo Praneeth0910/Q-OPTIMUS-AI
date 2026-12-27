@@ -26,7 +26,8 @@ from evaluation.dqi_sampling import optimal_dqi_weight_probabilities
 
 WEIGHT_PROBABILITIES = optimal_dqi_weight_probabilities()
 KMIN = 20                     # shots with fewer errors (probability ~1e-5) are allowed to fail
-DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parents[1]
+REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_OUTPUT_DIR = REPOSITORY_ROOT / ".runtime" / "dqi-v4-bounds"
 
 
 def simulate(args):
