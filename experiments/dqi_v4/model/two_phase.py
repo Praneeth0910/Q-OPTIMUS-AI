@@ -104,3 +104,60 @@ def main(num_shots):
 
 if __name__ == '__main__':
     main(int(sys.argv[1]) if len(sys.argv) > 1 else 200)
+
+
+EXCEPTION_SLOT_BITS = 7
+MAX_EXCEPTION_SLOTS = 2
+EXCEPTION_COUNT_BITS = 7
+MAX_EXCEPTION_COUNT = 70
+
+
+def record_exception_slots(
+    slots: tuple[int, int],
+    exception_count: int,
+    step_index: int,
+) -> tuple[tuple[int, int], int]:
+    """Record the first two exception indices and count all 70-step events."""
+    if isinstance(exception_count, bool) or not isinstance(exception_count, int):
+        raise TypeError("exception_count must be an integer")
+    if not 0 <= exception_count < MAX_EXCEPTION_COUNT:
+        raise ValueError("exception_count must be in [0, 69]")
+    if isinstance(step_index, bool) or not isinstance(step_index, int):
+        raise TypeError("step_index must be an integer")
+    if not 0 <= step_index < N:
+        raise ValueError(f"step_index must be in [0, {N - 1}]")
+    if len(slots) != MAX_EXCEPTION_SLOTS:
+        raise ValueError("slots must contain exactly two entries")
+    if exception_count < MAX_EXCEPTION_SLOTS:
+        if slots[exception_count] != 0:
+            raise ValueError("the next exception slot is not empty")
+        updated = list(slots)
+        updated[exception_count] = step_index + 1
+        slots = tuple(updated)
+    return slots, exception_count + 1
+
+
+def clear_exception_slots(
+    slots: tuple[int, int],
+    exception_count: int,
+    step_index: int,
+) -> tuple[tuple[int, int], int]:
+    """Reverse one exception event; clear a slot only while count <= two."""
+    if isinstance(exception_count, bool) or not isinstance(exception_count, int):
+        raise TypeError("exception_count must be an integer")
+    if not 1 <= exception_count <= MAX_EXCEPTION_COUNT:
+        raise ValueError("exception_count must be in [1, 70]")
+    if isinstance(step_index, bool) or not isinstance(step_index, int):
+        raise TypeError("step_index must be an integer")
+    if not 0 <= step_index < N:
+        raise ValueError(f"step_index must be in [0, {N - 1}]")
+    if len(slots) != MAX_EXCEPTION_SLOTS:
+        raise ValueError("slots must contain exactly two entries")
+    if exception_count <= MAX_EXCEPTION_SLOTS:
+        index = exception_count - 1
+        if slots[index] != step_index + 1:
+            raise ValueError("exception slots are not being cleared in reverse order")
+        updated = list(slots)
+        updated[index] = 0
+        slots = tuple(updated)
+    return slots, exception_count - 1
