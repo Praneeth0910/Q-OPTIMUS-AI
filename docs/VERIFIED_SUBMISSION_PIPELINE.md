@@ -101,14 +101,21 @@ receipt = write_candidate_receipt(
 The writer refuses non-PASS, non-official, nonzero-exit, partial, or
 artifact-hash-mismatched results. It requires the verifier path to match the
 benchmark registry, hashes the actual verifier file, and records that hash as
-the content-addressed verifier version. The raw stdout and stderr are written
-beside the JSON as `receipt.json.stdout.log` and `receipt.json.stderr.log`,
-with their hashes, runtime and peak memory recorded in the receipt.
+the content-addressed verifier version. The generic artifact-tree SHA used by
+the adapter and packager is stored separately from any benchmark-native
+submission digest. For DFTHCSOS, the writer recomputes the official
+`submission_sha256` with the downloaded verifier's own KickMix loader and
+canonical serializer, then requires exact agreement with the raw verifier JSON.
+The raw stdout and stderr are written beside the JSON as
+`receipt.json.stdout.log` and `receipt.json.stderr.log`, with their hashes,
+runtime and peak memory recorded in the receipt.
 
 For DFTHCSOS, the writer requires KickMix, loads every ANGLE file to measure
 its actual qubit width, and cross-checks the maximum against the official
-verifier's `resources.angles_qubits` field. It does not trust a caller-supplied
-width list.
+verifier's `resources.angles_qubits` field. It also checks the registered
+ten-circuit count, score and shot count, and independently recomputes the
+official circuit-plus-NPZ `submission_sha256`. It does not trust a
+caller-supplied width list or submission digest.
 
 **The `full_run=True` argument is an explicit caller assertion**, not an
 independent cryptographic proof that every official shot/address was run. The
