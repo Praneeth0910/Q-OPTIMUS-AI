@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 from . import _paths  # noqa: F401  (local competition asset paths)
@@ -50,7 +51,11 @@ EXCEPTION_COUNT_BITS = 7
 STORED_EXCEPTION_COUNT_BITS = 2
 EXCEPTION_SLOTS_BITS = EXCEPTION_SLOT_BITS * MAX_EXCEPTION_SLOTS
 X_BITS = EXCEPTION_SLOTS_BITS + EXCEPTION_COUNT_BITS + STORED_EXCEPTION_COUNT_BITS
-BOUNDS = json.loads((Path(__file__).with_name('bounds_k20.json')).read_text())
+DEFAULT_BOUNDS_PATH = Path(__file__).with_name("bounds_k20.json")
+BOUNDS_PATH = Path(
+    os.environ.get("Q_OPTIMUS_DQI_V4_BOUNDS_PATH", str(DEFAULT_BOUNDS_PATH))
+).expanduser().resolve()
+BOUNDS = json.loads(BOUNDS_PATH.read_text())
 
 T_MAT, TINV_MAT = tower.basis_matrices()
 TO_TOWER = tower._cnot_program(TINV_MAT)
