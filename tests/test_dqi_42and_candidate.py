@@ -165,3 +165,62 @@ def test_build_refuses_to_overwrite_existing_candidate(monkeypatch, tmp_path):
             num_shots=256,
             batch_size=256,
         )
+
+
+def test_verifier_comparison_uses_same_seed_for_baseline_and_candidate():
+    calls = []
+
+    class FakeProblemSpec:
+        @classmethod
+        def benchmark_instance(cls, *, m, n, degree, num_shots):
+            return (m, n, degree, num_shots)
+
+    class FakeVerifier:
+        ProblemSpecDQI = FakeProblemSpec
+
+        @staticmethod
+        def verify(
+            circuit,
+            spec,
+            *,
+            seed,
+            salt,
+            batch_size,
+            log2_delta,
+            max_workers,
+        ):
+            calls.append((circuit, seed, salt, spec, batch_size))
+            score = 100.0 if circuit == "baseline" else 80.0
+            return {
+                "status": "PASS",
+                "score": score,
+                "effective_error_rate": 0.001,
+                "value_errors": 0,
+                "phase_errors": 0,
+                "verified_shots": spec[3],
+                "toffoli_count": score / 2,
+                "num_qubits": 20,
+                "reaction_depth": 30,
+                "circuit_sha256": "a" * 64 if circuit == "baseline" else "b" * 64,
+            }
+
+    results = build._verify_pair(
+        candidate="candidate",
+        baseline="baseline",
+        verifier_module=FakeVerifier,
+        m=4095,
+        n=70,
+        degree=12,
+        num_shots=102_400,
+        batch_size=256,
+        log2_delta=-128.0,
+        max_workers=1,
+        salts=("salt-a", "salt-b"),
+    )
+
+    assert len(calls) == 4
+    assert calls[0][1] == calls[1][1]
+    assert calls[2][1] == calls[3][1]
+    assert calls[0][1] != calls[2][1]
+    assert results[0]["score_ratio_baseline_over_candidate"] == pytest.approx(1.25)
+    assert results[1]["score_ratio_baseline_over_candidate"] == pytest.approx(1.25)
