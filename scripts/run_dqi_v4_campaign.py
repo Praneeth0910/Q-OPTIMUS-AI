@@ -234,6 +234,12 @@ def run_v4_campaign(
     if not str(output).lower().endswith((".kmb", ".kmx")):
         raise ValueError("candidate output suffix must be .kmb or .kmx")
 
+    if authorize_official_verification and m != 4095:
+        raise ValueError(
+            "official baseline comparison requires the full m=4095 benchmark; "
+            "use build-only mode for reduced-size experiments"
+        )
+
     root = _resolve_official_root(official_root)
     if runtime is None:
         km, verifier, runtime_hashes = _load_local_runtime(root)
