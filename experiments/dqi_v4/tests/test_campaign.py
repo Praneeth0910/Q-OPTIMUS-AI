@@ -242,3 +242,22 @@ def test_campaign_refuses_to_overwrite_existing_receipt(tmp_path):
             runtime=_runtime(),
             decoder_module=FakeDecoder,
         )
+
+
+def test_campaign_records_and_applies_selected_bounds_profile(tmp_path, monkeypatch):
+    bounds_file = tmp_path / "bounds_k18.json"
+    bounds_file.write_text('{"k_min": 18, "AF": [70]}', encoding="utf-8")
+    result = campaign.run_v4_campaign(
+        official_root=tmp_path,
+        output=tmp_path / "candidate.kmb",
+        receipt=tmp_path / "receipt.json",
+        bounds_file=bounds_file,
+        runtime=_runtime(),
+        decoder_module=FakeDecoder,
+    )
+    assert result["layout"]["register_bounds"] == str(bounds_file.resolve())
+    assert result["layout"]["register_bounds_k_min"] == 18
+    assert result["layout"]["register_bounds_sha256"]
+    assert __import__("os").environ["Q_OPTIMUS_DQI_V4_BOUNDS_PATH"] == str(
+        bounds_file.resolve()
+    )
