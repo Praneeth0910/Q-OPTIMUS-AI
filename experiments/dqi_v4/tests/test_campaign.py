@@ -40,9 +40,10 @@ class FakeKickMix:
 
 class FakeDecoder:
     PACKED_LEN = 143
-    X_BITS = 14
+    X_BITS = 21
     EXCEPTION_SLOT_BITS = 7
     MAX_EXCEPTION_SLOTS = 2
+    EXCEPTION_COUNT_BITS = 7
 
     @staticmethod
     def build_circuit(*, m, n, degree):
@@ -150,6 +151,11 @@ def test_build_only_mode_writes_artifact_and_receipt_without_running_verifier(
     assert result["all_salts_passed"] is None
     assert result["verification_results"] == []
     assert result["candidate_artifact_sha256"]
+    assert result["layout"]["exception_register_bits"] == 21
+    assert result["layout"]["exception_slot_bits"] == 7
+    assert result["layout"]["max_exception_slots"] == 2
+    assert result["layout"]["exception_count_bits"] == 7
+    assert result["layout"]["exception_slots_register_bits"] == 14
     assert output.is_file()
     assert receipt.is_file()
     assert verifier.calls == []
