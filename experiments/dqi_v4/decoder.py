@@ -255,7 +255,7 @@ class TwoPhaseDecoder:
             if ((t + 1) >> index) & 1:
                 self.b.cx(ctrl, reg[index])
 
-    def _exception_count_register(self):
+    def _overflow_count_register(self):
         return km.array(
             [
                 self.X[EXCEPTION_SLOTS_BITS + index]
@@ -294,125 +294,116 @@ class TwoPhaseDecoder:
 
         return equal, cleanup
 
-    def _record_phase1_exception(self, ctrl, t):
-        """Record the first two indices, while counting every phase-1 event."""
-        b = self.b
-        total = self._exception_count_register()
-        eq_zero, clean_zero = self._counter_eq(
-            total, EXCEPTION_COUNT_BITS, 0
-        )
-        eq_one, clean_one = self._counter_eq(
-            total, EXCEPTION_COUNT_BITS, 1
-        )
-        selected = b.alloc_qubits(2)
-        b.init_and(ctrl, eq_zero, selected[0])
-        b.init_and(ctrl, eq_one, selected[1])
-        self._write_x(selected[0], t, 0)
-        self._write_x(selected[1], t, 1)
-
-        stored_any = b.alloc_qubits(1)[0]
-        b.cx(selected[0], stored_any)
-        b.cx(selected[1], stored_any)
-        stored_count = self._stored_exception_count_register()
-        b.iadd(1, target=stored_count, control=stored_any)
-        b.cx(selected[1], stored_any)
-        b.cx(selected[0], stored_any)
-        b.free(stored_any)
-
-        b.del_and(ctrl, eq_one, selected[1])
-        b.del_and(ctrl, eq_zero, selected[0])
-        b.free(selected)
-        clean_one()
-        clean_zero()
-        b.iadd(1, target=total, control=ctrl)
-
-    def _clear_phase1_exception(self, ctrl, t):
-        """Clear stored indices during phase-1 reverse; skip later overflow events."""
-        b = self.b
-        total = self._exception_count_register()
-        eq_one, clean_one = self._counter_eq(
-            total, EXCEPTION_COUNT_BITS, 1
-        )
-        eq_two, clean_two = self._counter_eq(
-            total, EXCEPTION_COUNT_BITS, 2
-        )
-        selected = b.alloc_qubits(2)
-        b.init_and(ctrl, eq_one, selected[0])
-        b.init_and(ctrl, eq_two, selected[1])
-        self._write_x(selected[0], t, 0)
-        self._write_x(selected[1], t, 1)
-
-        stored_any = b.alloc_qubits(1)[0]
-        b.cx(selected[0], stored_any)
-        b.cx(selected[1], stored_any)
-        stored_count = self._stored_exception_count_register()
-        b.isub(1, target=stored_count, control=stored_any)
-        b.cx(selected[1], stored_any)
-        b.cx(selected[0], stored_any)
-        b.free(stored_any)
-
-        b.del_and(ctrl, eq_two, selected[1])
-        b.del_and(ctrl, eq_one, selected[0])
-        b.free(selected)
-        clean_two()
-        clean_one()
-        b.isub(1, target=total, control=ctrl)
-
-    def _consume_phase2_exception(self, ctrl, t):
-        """Consume one of the two stored indices during forward phase 2."""
+    def _record_exception_event(self, ctrl, t):
+        """Store the first two indices; count all later events as overflow."""
         b = self.b
         stored_count = self._stored_exception_count_register()
-        eq_one, clean_one = self._counter_eq(
-            stored_count, STORED_EXCEPTION_COUNT_BITS, 1
-        )
-        eq_two, clean_two = self._counter_eq(
-            stored_count, STORED_EXCEPTION_COUNT_BITS, 2
-        )
-        selected = b.alloc_qubits(2)
-        b.init_and(ctrl, eq_one, selected[0])
-        b.init_and(ctrl, eq_two, selected[1])
-        self._write_x(selected[0], t, 0)
-        self._write_x(selected[1], t, 1)
+        slot_controls = b.alloc_qubits(MAX_EXCEPTION_SLOTS)
+        overflow_control = b.alloc_qubits(1)[0]
 
-        b.del_and(ctrl, eq_two, selected[1])
-        b.del_and(ctrl, eq_one, selected[0])
-        b.free(selected)
-        clean_two()
-        clean_one()
+        for slot in range(MAX_EXCEPTION_SLOTS):
+            equal, cleanup = self._counter_eq(
+                stored_count, STORED_EXCEPTION_COUNT_BITS, slot
+            )
+            b.init_and(ctrl, equal, slot_controls[slot])
+            cleanup()
 
-        b.isub(
-            1,
-            target=stored_count,
-            control=ctrl,
+        full, clean_full = self._counter_eq(
+            stored_count, STORED_EXCEPTION_COUNT_BITS, MAX_EXCEPTION_SLOTS
         )
-        total = self._exception_count_register()
-        b.isub(1, target=total, control=ctrl)
+        b.init_and(ctrl, full, overflow_control)
+        clean_full()
 
-    def _restore_phase2_exception(self, ctrl, t):
-        """Restore stored indices during reverse phase 2 in ascending order."""
+        for slot in range(MAX_EXCEPTION_SLOTS):
+            self._write_x(slot_controls[slot], t, slot)
+
+        # Recompute and uncompute all selector flags while the stored-count
+        # register is unchanged. The slot register is not part of the tests.
+        for slot in reversed(range(MAX_EXCEPTION_SLOTS)):
+            equal, cleanup = self._counter_eq(
+                stored_count, STORED_EXCEPTION_COUNT_BITS, slot
+            )
+            b.del_and(ctrl, equal, slot_controls[slot])
+            cleanup()
+        full, clean_full = self._counter_eq(
+            stored_count, STORED_EXCEPTION_COUNT_BITS, MAX_EXCEPTION_SLOTS
+        )
+        b.del_and(ctrl, full, overflow_control)
+        clean_full()
+
+        for slot in range(MAX_EXCEPTION_SLOTS):
+            b.iadd(1, target=stored_count, control=slot_controls[slot])
+        overflow_count = self._overflow_count_register()
+        b.iadd(1, target=overflow_count, control=overflow_control)
+        b.free(slot_controls)
+        b.free(overflow_control)
+
+    def _clear_exception_event(self, ctrl, t):
+        """Consume overflow events first, then clear stored indices in reverse order."""
         b = self.b
+        overflow_count = self._overflow_count_register()
         stored_count = self._stored_exception_count_register()
-        eq_zero, clean_zero = self._counter_eq(
-            stored_count, STORED_EXCEPTION_COUNT_BITS, 0
-        )
-        eq_one, clean_one = self._counter_eq(
-            stored_count, STORED_EXCEPTION_COUNT_BITS, 1
-        )
-        selected = b.alloc_qubits(2)
-        b.init_and(ctrl, eq_zero, selected[0])
-        b.init_and(ctrl, eq_one, selected[1])
-        self._write_x(selected[0], t, 0)
-        self._write_x(selected[1], t, 1)
+        slot_controls = b.alloc_qubits(MAX_EXCEPTION_SLOTS)
+        overflow_control = b.alloc_qubits(1)[0]
 
-        b.del_and(ctrl, eq_one, selected[1])
-        b.del_and(ctrl, eq_zero, selected[0])
-        b.free(selected)
-        clean_one()
-        clean_zero()
+        overflow_zero, clean_overflow_zero = self._counter_eq(
+            overflow_count, EXCEPTION_COUNT_BITS, 0
+        )
+        b.x(overflow_zero)
+        b.init_and(ctrl, overflow_zero, overflow_control)
+        b.x(overflow_zero)
+        clean_overflow_zero()
 
-        b.iadd(1, target=stored_count, control=ctrl)
-        total = self._exception_count_register()
-        b.iadd(1, target=total, control=ctrl)
+        for slot in range(MAX_EXCEPTION_SLOTS):
+            stored_value = slot + 1
+            stored_match, clean_stored_match = self._counter_eq(
+                stored_count, STORED_EXCEPTION_COUNT_BITS, stored_value
+            )
+            overflow_zero, clean_overflow_zero = self._counter_eq(
+                overflow_count, EXCEPTION_COUNT_BITS, 0
+            )
+            temporary = b.alloc_qubits(1)[0]
+            b.init_and(ctrl, overflow_zero, temporary)
+            b.x(stored_match)
+            b.init_and(temporary, stored_match, slot_controls[slot])
+            b.x(stored_match)
+            b.free(temporary)
+            clean_overflow_zero()
+            clean_stored_match()
+
+        for slot in range(MAX_EXCEPTION_SLOTS):
+            self._write_x(slot_controls[slot], t, slot)
+
+        # Uncompute all selectors before changing either count register.
+        for slot in reversed(range(MAX_EXCEPTION_SLOTS)):
+            stored_match, clean_stored_match = self._counter_eq(
+                stored_count, STORED_EXCEPTION_COUNT_BITS, slot + 1
+            )
+            overflow_zero, clean_overflow_zero = self._counter_eq(
+                overflow_count, EXCEPTION_COUNT_BITS, 0
+            )
+            temporary = b.alloc_qubits(1)[0]
+            b.init_and(ctrl, overflow_zero, temporary)
+            b.x(stored_match)
+            b.del_and(temporary, stored_match, slot_controls[slot])
+            b.x(stored_match)
+            b.free(temporary)
+            clean_overflow_zero()
+            clean_stored_match()
+
+        overflow_zero, clean_overflow_zero = self._counter_eq(
+            overflow_count, EXCEPTION_COUNT_BITS, 0
+        )
+        b.x(overflow_zero)
+        b.del_and(ctrl, overflow_zero, overflow_control)
+        b.x(overflow_zero)
+        clean_overflow_zero()
+
+        for slot in range(MAX_EXCEPTION_SLOTS):
+            b.isub(1, target=stored_count, control=slot_controls[slot])
+        b.isub(1, target=overflow_count, control=overflow_control)
+        b.free(slot_controls)
+        b.free(overflow_control)
 
     def _exception_write(self, sign, gz, t, *, store):
         """Store or clear t+1 when this step is a non-swap with delta < 0 and g0 != 0."""
@@ -422,9 +413,9 @@ class TwoPhaseDecoder:
         b.init_and(sign, gz, exception)
         b.x(gz)
         if store:
-            self._record_phase1_exception(exception, t)
+            self._record_exception_event(exception, t)
         else:
-            self._clear_phase1_exception(exception, t)
+            self._clear_exception_event(exception, t)
         b.del_and(sign, gz, exception)
         b.x(gz)
         b.free(exception)
@@ -554,9 +545,9 @@ class TwoPhaseDecoder:
         b.init_and(u, sb, exception)
         b.x(sb)
         if restore:
-            self._restore_phase2_exception(exception, t)
+            self._record_exception_event(exception, t)
         else:
-            self._consume_phase2_exception(exception, t)
+            self._clear_exception_event(exception, t)
         b.del_and(u, sb, exception)
         b.x(sb)
         b.free((exception,))
@@ -671,7 +662,7 @@ class TwoPhaseDecoder:
         self.scratch = b.alloc_qubits(1)[0]
         self.delta = b.alloc_qubits(DELTA_BITS)
         self.X = b.alloc_qubits(X_BITS)
-        self.exception_count = self._exception_count_register()
+        self.exception_count = self._overflow_count_register()
         self.stored_exception_count = self._stored_exception_count_register()
         b.x(self.delta[0])                                   # delta = 1
         f0 = b.alloc_qubits(DEG)
