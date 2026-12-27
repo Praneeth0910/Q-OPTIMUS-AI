@@ -6,10 +6,14 @@ which registers are guaranteed zero and can be reused. This script simulates the
 random shots (plus extra shots at low error weights), takes the maxima over shots with weight
 >= KMIN, and writes them to `bounds_k20.json`.
 
-    COMP_DIR=... python dqi/model/bounds.py 100000 1000    # ~4 min on 2 cores
+    python -m experiments.dqi_v4.model.bounds 100000 1000 20
+
+Generated profiles default to .runtime/dqi-v4-bounds and never overwrite the
+pinned bounds_k20.json that ships with the experiment.
 """
 import json
 import multiprocessing as mp
+import os
 import sys
 from pathlib import Path
 
@@ -22,7 +26,8 @@ from evaluation.dqi_sampling import optimal_dqi_weight_probabilities
 
 WEIGHT_PROBABILITIES = optimal_dqi_weight_probabilities()
 KMIN = 20                     # shots with fewer errors (probability ~1e-5) are allowed to fail
-OUT = Path(__file__).resolve().parents[1] / f'bounds_k{KMIN}.json'
+REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_OUTPUT_DIR = REPOSITORY_ROOT / ".runtime" / "dqi-v4-bounds"
 
 
 def simulate(args):
@@ -61,11 +66,21 @@ def simulate(args):
         rec[j, 8:15] = [lvf0, lvg0, c != 0, lvf1, swaps[t], tlen(vf), tlen(vg)]
     sigma = list(reversed(vg[:tlen(vg)]))
     ok = len(sigma) == len(pos) + 1 and all(gf.poly_eval(sigma, gf.pw(-int(p))) == 0 for p in pos)
-    return len(pos), ok, rec
+    exceptions = int(
+        np.count_nonzero(
+            ((rec[:, 6] <= 0) & (rec[:, 3] != 0)) != rec[:, 2].astype(bool)
+        )
+    )
+    return len(pos), ok, rec, exceptions
 
 
 def bounds(ks, recs, kmin=KMIN):
-    r = recs[ks >= kmin]
+    if isinstance(kmin, bool) or not isinstance(kmin, int) or not 0 <= kmin <= 35:
+        raise ValueError("kmin must be an integer in [0, 35]")
+    selected = ks >= kmin
+    if not selected.any():
+        raise ValueError(f"no simulated shots have error weight >= kmin={kmin}")
+    r = recs[selected]
     lf0, lg0, sw, cnz, lf1, lg1, dl = (r[:, :, i] for i in range(7))
     fs, gs = np.where(sw, lg0, lf0), np.where(sw, lf0, lg0)          # after the conditional swap
     comb = np.where(cnz, np.maximum(fs, gs), gs)
@@ -89,19 +104,77 @@ def bounds(ks, recs, kmin=KMIN):
     return out
 
 
-def main(n_random, n_per_weight):
-    tasks = [(1000 + i, None) for i in range(n_random)]
-    tasks += [(500000 + 100 * k + i, k) for k in range(18, 36) for i in range(n_per_weight)]
+def collect_samples(
+    n_random: int,
+    n_per_weight: int,
+    *,
+    min_fixed_weight: int = 14,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Collect one reusable sample set for multiple candidate weight floors."""
+    for name, value in (("n_random", n_random), ("n_per_weight", n_per_weight)):
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise ValueError(f"{name} must be a positive integer")
+    if (
+        isinstance(min_fixed_weight, bool)
+        or not isinstance(min_fixed_weight, int)
+        or not 0 <= min_fixed_weight <= 35
+    ):
+        raise ValueError("min_fixed_weight must be in [0, 35]")
+
+    tasks = [(1000 + index, None) for index in range(n_random)]
+    tasks += [
+        (
+            1_000_000
+            + (weight - min_fixed_weight) * n_per_weight
+            + index,
+            weight,
+        )
+        for weight in range(min_fixed_weight, 36)
+        for index in range(n_per_weight)
+    ]
     with mp.Pool() as pool:
-        res = pool.map(simulate, tasks, chunksize=20)
-    ks = np.array([r[0] for r in res])
-    oks = np.array([r[1] for r in res])
-    recs = np.stack([r[2] for r in res])
-    print(f'{len(res)} shots, sigma correct in {oks.sum()}')
-    out = bounds(ks, recs)
-    OUT.write_text(json.dumps(out))
-    print('wrote', OUT)
+        results = pool.map(simulate, tasks, chunksize=20)
+    ks = np.asarray([item[0] for item in results], dtype=np.int64)
+    sigma_ok = np.asarray([item[1] for item in results], dtype=bool)
+    records = np.stack([item[2] for item in results])
+    exceptions = np.asarray([item[3] for item in results], dtype=np.int64)
+    return ks, sigma_ok, records, exceptions
 
 
-if __name__ == '__main__':
-    main(int(sys.argv[1]) if len(sys.argv) > 1 else 6000, int(sys.argv[2]) if len(sys.argv) > 2 else 150)
+def main(n_random: int, n_per_weight: int, kmin: int) -> Path:
+    ks, sigma_ok, records, exceptions = collect_samples(
+        n_random,
+        n_per_weight,
+        min_fixed_weight=max(0, kmin - 2),
+    )
+    profile = bounds(ks, records, kmin)
+    profile["k_min"] = kmin
+    profile["num_random_shots"] = n_random
+    profile["num_fixed_weight_shots"] = n_per_weight * (36 - max(0, kmin - 2))
+    profile["sigma_model_failures_random"] = int((~sigma_ok[:n_random]).sum())
+    profile["double_exceptions_random"] = int((exceptions[:n_random] >= 2).sum())
+    output = Path(
+        os.environ.get(
+            "Q_OPTIMUS_DQI_V4_BOUNDS_OUTPUT",
+            str(DEFAULT_OUTPUT_DIR / f"bounds_k{kmin}.json"),
+        )
+    ).expanduser().resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if output.exists():
+        raise FileExistsError(
+            f"refusing to overwrite existing generated bounds: {output}"
+        )
+    output.write_text(json.dumps(profile, indent=2) + "\n", encoding="utf-8")
+    print(f"{len(ks)} shots, sigma correct in {sigma_ok.sum()}")
+    double_count = int((exceptions[:n_random] >= 2).sum())
+    print(f"double-exception random shots: {double_count}/{n_random}")
+    print("wrote", output)
+    return output
+
+
+if __name__ == "__main__":
+    main(
+        int(sys.argv[1]) if len(sys.argv) > 1 else 6000,
+        int(sys.argv[2]) if len(sys.argv) > 2 else 150,
+        int(sys.argv[3]) if len(sys.argv) > 3 else KMIN,
+    )
