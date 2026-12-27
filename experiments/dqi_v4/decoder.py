@@ -244,7 +244,7 @@ class TwoPhaseDecoder:
                 b.cx(slot_eq, eq)
             for _, clean_slot in reversed(slot_results):
                 clean_slot()
-            b.free((eq,))
+            b.free(eq)
 
         return eq, cleanup
 
@@ -305,7 +305,7 @@ class TwoPhaseDecoder:
             b.init_and(ctrl, equal, selected)
             self._write_x(selected, t, slot)
             b.del_and(ctrl, equal, selected)
-            b.free((selected,))
+            b.free(selected)
             cleanup()
 
     def _exception_write(self, sign, gz, t, *, store):
@@ -321,7 +321,7 @@ class TwoPhaseDecoder:
             self._clear_exception(exception, t)
         b.del_and(sign, gz, exception)
         b.x(gz)
-        b.free((exception,))
+        b.free(exception)
 
     def _sb_post_compute(self, c, t, sb):
         """sb ^= (delta <= 0) and (c != 0) and not (X == t + 1)   (state after step t)."""
