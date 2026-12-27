@@ -87,6 +87,13 @@ def _read_register(builder, register):
     return sum(builder.values[qubit] << index for index, qubit in enumerate(register))
 
 
+def _discard_fixture_registers(builder, *registers):
+    for register in registers:
+        for qubit in register:
+            builder.values[qubit] = 0
+        builder.free(register)
+
+
 @pytest.mark.parametrize("control_value", [0, 1])
 @pytest.mark.parametrize("seed", [17, 91, 2026])
 def test_emitter_matches_field_multiplication_truth_table(control_value, seed):
@@ -120,10 +127,10 @@ def test_emitter_matches_field_multiplication_truth_table(control_value, seed):
         assert _read_register(builder, left) == left_value
         assert _read_register(builder, right) == right_value
         assert builder.values[control] == control_value
-        builder.free(left)
-        builder.free(right)
-        builder.free(target)
-        builder.free((control,))
+        assert builder.init_and_count == builder.del_and_count
+        _discard_fixture_registers(
+            builder, left, right, target, (control,)
+        )
 
 
 def test_uncontrolled_multiplier_uses_direct_ccx_for_single_output_terms():
@@ -135,10 +142,7 @@ def test_uncontrolled_multiplier_uses_direct_ccx_for_single_output_terms():
         0x5A5 ^ gf_multiply(0x123, 0xACE)
     )
     assert builder.init_and_count == builder.del_and_count
-    builder.free(left)
-    builder.free(right)
-    builder.free(target)
-    builder.free((control,))
+    _discard_fixture_registers(builder, left, right, target, (control,))
 
 
 def test_false_control_is_a_noop_without_scratch_allocation():
