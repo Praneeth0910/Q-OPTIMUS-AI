@@ -380,7 +380,7 @@ def test_official_dfthcsos_hash_is_recomputed_with_wsl_verifier_runtime(
         return receipts.subprocess.CompletedProcess(
             command,
             0,
-            stdout=json.dumps({"submission_sha256": "c" * 64}) + "\\n",
+            stdout=json.dumps({"submission_sha256": "c" * 64}) + "\n",
             stderr="",
         )
 
