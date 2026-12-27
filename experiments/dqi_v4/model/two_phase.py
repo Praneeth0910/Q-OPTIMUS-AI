@@ -83,8 +83,8 @@ def forney_value(vf, vg, j):
 
 
 def main(num_shots):
-    from dqi import verify_submission_dqi as V
-    probs = V.optimal_dqi_weights(4095, 35, 12, 2016) ** 2
+    from evaluation.dqi_sampling import optimal_dqi_weight_probabilities
+    probs = optimal_dqi_weight_probabilities()
     rng = np.random.default_rng(0)
     bad_sigma = bad_pop = bad_value = checked = 0
     for _ in range(num_shots):
