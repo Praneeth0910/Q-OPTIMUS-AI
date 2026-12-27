@@ -428,9 +428,14 @@ def run_baseline_portfolio(
     receipt_dir = target_dir / "receipts"
     logs.mkdir(parents=True, exist_ok=True)
     receipt_dir.mkdir(parents=True, exist_ok=True)
-    # One lock path for the entire checkout: per-run locks would not serialize
-    # two independent campaign invocations.
-    lock_path = repo_root / ".runtime" / "locks" / "dqi-verifier.lock"
+    # One host-global lock path: per-run or per-checkout locks would allow
+    # independent campaign invocations to overlap on the same machine.
+    lock_path = Path(
+        os.environ.get(
+            "Q_OPTIMUS_DQI_LOCK_PATH",
+            str(Path(tempfile.gettempdir()) / "q-optimus-ai-dqi-verifier.lock"),
+        )
+    )
     definitions = {d.benchmark_id: d for d in list_benchmarks()}
     candidates: dict[str, CandidateManifest] = {}
     reference_costs: dict[str, float] = {}
