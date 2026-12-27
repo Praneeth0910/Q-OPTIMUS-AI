@@ -296,6 +296,13 @@ def run_v4_campaign(
             "max_exception_slots": int(
                 getattr(decoder_module, "MAX_EXCEPTION_SLOTS", 1)
             ),
+            "exception_count_bits": int(
+                getattr(decoder_module, "EXCEPTION_COUNT_BITS", 0)
+            ),
+            "exception_slots_register_bits": int(
+                getattr(decoder_module, "EXCEPTION_SLOT_BITS", decoder_module.X_BITS)
+                * getattr(decoder_module, "MAX_EXCEPTION_SLOTS", 1)
+            ),
             "register_bounds": str(
                 Path(decoder_module.__file__).resolve().with_name("bounds_k20.json")
             ),
