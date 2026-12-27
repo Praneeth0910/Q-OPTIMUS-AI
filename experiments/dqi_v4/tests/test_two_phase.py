@@ -45,6 +45,7 @@ def test_model_decodes_every_supported_error_weight(weight):
 
 
 
+
 def test_overflow_then_stored_events_reverse_cleanly_through_both_phases():
     state = ((0, 0), 0, 0)
     events = (3, 11, 28, 66)
@@ -87,3 +88,7 @@ def test_exception_slot_model_rejects_order_mismatch_and_invalid_state():
         two_phase.clear_exception_event((4, 12), 0, 2, 3)
     with pytest.raises(ValueError, match="stored_count does not match"):
         two_phase.record_exception_event((4, 0), 0, 0, 9)
+    with pytest.raises(OverflowError, match="capacity exceeded"):
+        two_phase.record_exception_event(
+            (1, 2), two_phase.MAX_EXCEPTION_OVERFLOW, 2, 9
+        )
