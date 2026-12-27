@@ -90,7 +90,8 @@ def _fixtures(tmp_path, monkeypatch):
 
     dfth = samples / "dfthcsos"
     dfth.mkdir()
-    (dfth / "angle_k_0.kmb").write_bytes(b"angle-zero")
+    for index in range(10):
+        (dfth / f"angle_k_{index}.kmb").write_bytes(f"angle-{index}".encode())
     np.savez(
         dfth / "submission.npz",
         U=np.zeros((1, 1, 76)),
@@ -112,7 +113,7 @@ def _fixtures(tmp_path, monkeypatch):
             ),
             reference_sha256="not-applicable-directory-reference",
             official_score=30.0,
-            resource_metrics={"verified_shots": 300, "number_of_angle_circuits": 1},
+            resource_metrics={"verified_shots": 300, "number_of_angle_circuits": 10},
         ),
     )
 
