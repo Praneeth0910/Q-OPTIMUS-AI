@@ -1,8 +1,10 @@
 """The 42-AND GF(2^12) multiplier of v4: exact as a bilinear map, and as a kickmix circuit."""
 import numpy as np
+import pytest
+
+km = pytest.importorskip("kickmix")
 
 from .. import gf4_mul, tower
-import kickmix as km
 from .test_tower import _run
 
 GF = km.GF2Field(12)
