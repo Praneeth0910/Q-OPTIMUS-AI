@@ -184,6 +184,51 @@ def record_exception_event(
     return slots, overflow_count, stored_count
 
 
+
+def record_stored_exception_event(
+    slots: tuple[int, int],
+    overflow_count: int,
+    stored_count: int,
+    step_index: int,
+) -> tuple[tuple[int, int], int, int]:
+    """Record only one of the two indexed events; leave overflow unchanged."""
+    slots, overflow_count, stored_count = _validate_exception_state(
+        slots, overflow_count, stored_count
+    )
+    step_index = _validate_exception_step(step_index)
+    if stored_count >= MAX_EXCEPTION_SLOTS:
+        raise OverflowError("both indexed exception slots are already occupied")
+    encoded = step_index + 1
+    if encoded in slots:
+        raise ValueError(f"exception step {step_index} is already stored")
+    if slots[stored_count] != 0:
+        raise ValueError("the next indexed exception slot is not empty")
+    updated = list(slots)
+    updated[stored_count] = encoded
+    return tuple(updated), overflow_count, stored_count + 1
+
+
+def clear_stored_exception_event(
+    slots: tuple[int, int],
+    overflow_count: int,
+    stored_count: int,
+    step_index: int,
+) -> tuple[tuple[int, int], int, int]:
+    """Clear one indexed event during phase 2; overflow is untouched."""
+    slots, overflow_count, stored_count = _validate_exception_state(
+        slots, overflow_count, stored_count
+    )
+    step_index = _validate_exception_step(step_index)
+    if stored_count == 0:
+        raise ValueError("no indexed exception remains to clear")
+    slot_index = stored_count - 1
+    if slots[slot_index] != step_index + 1:
+        raise ValueError("indexed exception slots must be cleared in reverse order")
+    updated = list(slots)
+    updated[slot_index] = 0
+    return tuple(updated), overflow_count, stored_count - 1
+
+
 def clear_exception_event(
     slots: tuple[int, int],
     overflow_count: int,
