@@ -25,8 +25,10 @@ with a constant-schedule, two-phase key-equation solver:
    temporary state.
 4. **Packed storage.** The two remainder polynomials share one 143-register
    array; the phase-1 and phase-2 workspaces are sized from
-   bounds_k20.json. Seven exception bits record rare cases where the
-   post-step swap rule cannot be inferred from the state.
+   bounds_k20.json. A 23-qubit exception register contains two 7-bit indexed
+   slots, a 7-bit overflow-event counter, and a 2-bit stored-slot counter.
+   Only the first two exception indices are available for phase-2 swap
+   reconstruction; later events are counted but not individually indexed.
 
 The package includes the complete upstream tower arithmetic and 42-AND
 GF(2^12) GF(4^6)-CRT multiplier, plus the classical divstep, packed-layout and
@@ -43,17 +45,14 @@ summary reports 5–11 failures and an average improvement around 6.31×.
 
 Those are the upstream author's published results. They have **not** been
 replicated by this repository, and they are not asserted as our candidate's
-resources or score. The original k_min=20 layout excludes low-error shots,
-and one stored index cannot represent multiple exceptional steps. This
-branch stores the first
-two exceptional indices, and tracks later exceptional events in a separate
-overflow counter. Phase 2 only replays the two indexed events; phase 1 reverse
-clears later overflow events before clearing those two slots. Register
-bookkeeping is therefore reversible for up to the full 70-step event range,
-but decoder correctness is still only guaranteed for shots with at most two
-exceptional steps: later indices are counted but not stored for swap
-reconstruction. The official verifier's multi-salt result is the acceptance
-gate.
+resources or score. The original k_min=20 layout excludes low-error shots
+and has only one indexed exception slot. This branch stores the first two
+exception indices, tracks later events in a 7-bit overflow counter, and
+reversibly restores the bookkeeping across the full 70-step schedule.
+However, decoder correctness is still only guaranteed for shots with at most
+two exceptional steps: later indices are counted but are not available for
+phase-2 swap reconstruction. The official verifier's multi-salt result is
+the acceptance gate.
 
 ## Local validation sequence
 
