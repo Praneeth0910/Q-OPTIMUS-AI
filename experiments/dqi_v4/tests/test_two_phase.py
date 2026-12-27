@@ -1,4 +1,4 @@
-"""The submitted two-phase decoder (v4): classical model on random shots, and the full circuit on verifier shots."""
+"""Classical DQI v4 model checks and full-circuit verifier tests."""
 import pytest
 
 import numpy as np  # noqa: E402
