@@ -172,6 +172,9 @@ def _verify_pair(
     candidate: Any,
     baseline: Any,
     verifier_module: Any,
+    m: int,
+    n: int,
+    degree: int,
     num_shots: int,
     batch_size: int,
     log2_delta: float,
@@ -179,6 +182,9 @@ def _verify_pair(
     salts: Sequence[str],
 ) -> list[dict[str, Any]]:
     spec = verifier_module.ProblemSpecDQI.benchmark_instance(
+        m=m,
+        n=n,
+        degree=degree,
         num_shots=num_shots,
     )
     results = []
@@ -318,6 +324,9 @@ def build_and_optionally_verify(
             candidate=circuit,
             baseline=baseline,
             verifier_module=verifier_module,
+            m=m,
+            n=n,
+            degree=degree,
             num_shots=num_shots,
             batch_size=batch_size,
             log2_delta=float(log2_delta),
