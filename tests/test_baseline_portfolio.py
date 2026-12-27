@@ -35,7 +35,8 @@ class FakeAdapter:
             "status": "PASS" if not fail else "FAIL",
             "score": score,
             "verified_shots": shots,
-            "num_circuits": 1,
+            "num_circuits": 10 if task == "DFTHCSOS" else 1,
+            "submission_sha256": "a" * 64,
             "resources": {"angles_qubits": 64},
             "metrics": {"error_1": 0.001, "error_2": 0.002},
         }
@@ -122,6 +123,11 @@ def _fixtures(tmp_path, monkeypatch):
         receipts,
         "get_benchmark",
         lambda task: definitions[task.upper()],
+    )
+    monkeypatch.setattr(
+        receipts,
+        "_official_dfthcsos_submission_sha256",
+        lambda *args, **kwargs: "a" * 64,
     )
 
     class FakeCircuit:
