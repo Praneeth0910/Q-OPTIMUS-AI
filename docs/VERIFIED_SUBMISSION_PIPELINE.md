@@ -78,6 +78,45 @@ from submission.portfolio import _hash_directory
 print(_hash_directory(Path("candidates/dfthcsos")))
 ```
 
+## Create a receipt from an official verifier result
+
+Use `submission.receipts.write_candidate_receipt` with the typed
+`VerificationResult` returned by `VerifierAdapter`:
+
+```python
+from pathlib import Path
+from submission.receipts import write_candidate_receipt
+
+receipt = write_candidate_receipt(
+    verification_result,
+    artifact_path=Path("runs/invsqrt/candidate.kmb"),
+    verifier_path=Path("data/google-verifiable-quantum-circuit-compilation/verifiers/invsqrt/verify_submission_invsqrt.py"),
+    official_root=Path("data/google-verifiable-quantum-circuit-compilation"),
+    output_path=Path("runs/invsqrt/receipt.json"),
+    full_run=True,  # caller asserts the complete official workload was used
+    source_revision="<candidate-git-commit>",
+)
+```
+
+The writer refuses non-PASS, non-official, nonzero-exit, partial, or
+artifact-hash-mismatched results. It requires the verifier path to match the
+benchmark registry, hashes the actual verifier file, and records that hash as
+the content-addressed verifier version. The raw stdout and stderr are written
+beside the JSON as `receipt.json.stdout.log` and `receipt.json.stderr.log`,
+with their hashes, runtime and peak memory recorded in the receipt.
+
+For DFTHCSOS, the writer requires KickMix, loads every ANGLE file to measure
+its actual qubit width, and cross-checks the maximum against the official
+verifier's `resources.angles_qubits` field. It does not trust a caller-supplied
+width list.
+
+**The `full_run=True` argument is an explicit caller assertion**, not an
+independent cryptographic proof that every official shot/address was run. The
+caller must set it only after confirming the task-specific full workload and
+parameters. The JSON receipt remains provenance metadata, not a signed
+attestation. Failed runs should still be retained in the experiment tracker
+with their raw logs; they must never be turned into candidate PASS receipts.
+
 ## Build the ZIP
 
 Install the project's test/runtime dependencies (NumPy is required for safe NPZ inspection), then run:
