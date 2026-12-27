@@ -42,3 +42,38 @@ def test_model_decodes_every_supported_error_weight(weight):
     assert all(record["recoverable"] for record in records)
     for position, value in zip(positions, values):
         assert two_phase.forney_value(vf, vg, int(position)) == int(value)
+
+
+def test_multi_exception_slot_model_reverses_two_and_overflow_events():
+    state = ((0, 0), 0)
+    events = (3, 11, 28, 66)
+    for step in events:
+        state = two_phase.record_exception_slots(*state, step)
+    assert state == ((4, 12), 4)
+
+    # Phase 2 clears in descending step order. The first two stored indices
+    # are the earliest events; later events are represented by the counter.
+    for step in reversed(events):
+        state = two_phase.clear_exception_slots(*state, step)
+    assert state == ((0, 0), 0)
+
+    # Reverse phase 2 restores the events in ascending order.
+    for step in events:
+        state = two_phase.record_exception_slots(*state, step)
+    assert state == ((4, 12), 4)
+
+    # Phase 1 reverse clears the same sequence in descending order.
+    for step in reversed(events):
+        state = two_phase.clear_exception_slots(*state, step)
+    assert state == ((0, 0), 0)
+
+
+def test_exception_count_covers_all_seventy_steps_without_wrapping():
+    state = ((0, 0), 0)
+    events = tuple(range(two_phase.N))
+    for step in events:
+        state = two_phase.record_exception_slots(*state, step)
+    assert state == ((1, 2), two_phase.MAX_EXCEPTION_COUNT)
+    for step in reversed(events):
+        state = two_phase.clear_exception_slots(*state, step)
+    assert state == ((0, 0), 0)
