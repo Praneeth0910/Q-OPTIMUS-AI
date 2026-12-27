@@ -12,7 +12,11 @@ from evaluation.verifier_adapter import (
     VerificationRequest,
     VerificationStatus,
     VerifierAdapter,
+    _digest,
 )
+from engine.candidate_validator import _directory_hash
+from scripts.run_official_baselines import artifact_sha256
+from submission.portfolio import _hash_directory
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX process-group termination")
@@ -82,3 +86,20 @@ def test_native_timeout_kills_isolated_verifier_process_group(tmp_path, monkeypa
     assert kill_calls == [(fake_process.pid, signal.SIGKILL)]
     assert fake_process.waited is True
     assert fake_process.communicate_calls == 2
+
+
+def test_directory_artifact_digest_is_consistent_across_pipeline(tmp_path):
+    artifact = tmp_path / "dfthcsos"
+    artifact.mkdir()
+    (artifact / "angle_k_0.kmb").write_bytes(b"angle-circuit")
+    nested = artifact / "inputs"
+    nested.mkdir()
+    (nested / "submission.npz").write_bytes(b"npz-payload")
+
+    digests = {
+        _digest(artifact),
+        _directory_hash(artifact),
+        artifact_sha256(artifact),
+        _hash_directory(artifact),
+    }
+    assert len(digests) == 1
