@@ -80,7 +80,8 @@ def _fixtures(tmp_path, monkeypatch):
                     f"data/{workflow.COMPETITION_SLUG}/sample_submission/{filename}"
                 ),
                 reference_sha256=hashlib.sha256(artifact.read_bytes()).hexdigest(),
-                official_score=score if (score := {"INVSQRT": 10.0, "DQI": 20.0}[task]) else 1.0,
+                official_score={"INVSQRT": 10.0, "DQI": 20.0}[task],
+                resource_metrics={"verified_shots": {"INVSQRT": 100, "DQI": 200}[task]},
             ),
         )
 
@@ -108,6 +109,7 @@ def _fixtures(tmp_path, monkeypatch):
             ),
             reference_sha256="not-applicable-directory-reference",
             official_score=30.0,
+            resource_metrics={"verified_shots": 300, "number_of_angle_circuits": 1},
         ),
     )
 
