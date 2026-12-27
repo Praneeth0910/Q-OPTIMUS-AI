@@ -228,24 +228,22 @@ class TwoPhaseDecoder:
     def _x_eq(self, t):
         """Return whether either exception slot stores t+1.
 
-        A step index is unique, and forward storage assigns each exception to
-        exactly one slot. Therefore the two equality flags are mutually
-        exclusive and their XOR is the desired OR.
+        A step index is unique, so the two slot equality flags are mutually
+        exclusive and their XOR is the desired OR. Compute them sequentially
+        to reuse one ZeroTest workspace.
         """
         b = self.b
-        slot_results = [
-            self._x_slot_eq(t, slot)
-            for slot in range(MAX_EXCEPTION_SLOTS)
-        ]
         eq = b.alloc_qubits(1)[0]
-        for slot_eq, _ in slot_results:
+        for slot in range(MAX_EXCEPTION_SLOTS):
+            slot_eq, cleanup_slot = self._x_slot_eq(t, slot)
             b.cx(slot_eq, eq)
+            cleanup_slot()
 
         def cleanup():
-            for slot_eq, _ in reversed(slot_results):
+            for slot in range(MAX_EXCEPTION_SLOTS):
+                slot_eq, cleanup_slot = self._x_slot_eq(t, slot)
                 b.cx(slot_eq, eq)
-            for _, clean_slot in reversed(slot_results):
-                clean_slot()
+                cleanup_slot()
             b.free(eq)
 
         return eq, cleanup
@@ -290,40 +288,56 @@ class TwoPhaseDecoder:
     def _store_exception(self, ctrl, t):
         """Store the first two indices and increment the full exception count."""
         b = self.b
-        count_zero, clean_zero = self._exception_count_eq(0)
-        count_one, clean_one = self._exception_count_eq(1)
         selected = b.alloc_qubits(2)
+
+        count_zero, clean_zero = self._exception_count_eq(0)
         b.init_and(ctrl, count_zero, selected[0])
+        clean_zero()
+        count_one, clean_one = self._exception_count_eq(1)
         b.init_and(ctrl, count_one, selected[1])
+        clean_one()
+
         self._write_x(selected[0], t, 0)
         self._write_x(selected[1], t, 1)
+
+        # Uncompute selector flags using the unchanged count register. The
+        # index slots may be modified, but count equality depends only on the
+        # separate counter register.
+        count_one, clean_one = self._exception_count_eq(1)
         b.del_and(ctrl, count_one, selected[1])
-        b.del_and(ctrl, count_zero, selected[0])
-        b.free(selected)
         clean_one()
+        count_zero, clean_zero = self._exception_count_eq(0)
+        b.del_and(ctrl, count_zero, selected[0])
         clean_zero()
-        # The 7-bit counter tracks all exceptional steps, even after the two
-        # stored indices are full. This makes the counter itself reversible
-        # for any of the 70 scheduled steps; only the first two indices drive
-        # the optimized swap correction.
+        b.free(selected)
+
+        # Track every event, even when the first two index slots are full.
         count_register = self._exception_count_register()
         b.iadd(1, target=count_register, control=ctrl)
 
     def _clear_exception(self, ctrl, t):
         """Clear the latest stored index when count is one or two, then decrement."""
         b = self.b
-        count_one, clean_one = self._exception_count_eq(1)
-        count_two, clean_two = self._exception_count_eq(2)
         selected = b.alloc_qubits(2)
+
+        count_one, clean_one = self._exception_count_eq(1)
         b.init_and(ctrl, count_one, selected[0])
+        clean_one()
+        count_two, clean_two = self._exception_count_eq(2)
         b.init_and(ctrl, count_two, selected[1])
+        clean_two()
+
         self._write_x(selected[0], t, 0)
         self._write_x(selected[1], t, 1)
+
+        count_two, clean_two = self._exception_count_eq(2)
         b.del_and(ctrl, count_two, selected[1])
-        b.del_and(ctrl, count_one, selected[0])
-        b.free(selected)
         clean_two()
+        count_one, clean_one = self._exception_count_eq(1)
+        b.del_and(ctrl, count_one, selected[0])
         clean_one()
+        b.free(selected)
+
         count_register = self._exception_count_register()
         b.isub(1, target=count_register, control=ctrl)
 
