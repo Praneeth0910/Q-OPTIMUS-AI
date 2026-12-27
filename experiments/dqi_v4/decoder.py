@@ -1,6 +1,7 @@
 """Benchmark II (DQI), submitted decoder (v4): constant-schedule key-equation solver + tower-field Forney.
 
-v4 = v3 with a 42-AND GF(2^12) multiplier (gf4_mul.py) instead of the tower's 54; nothing else changes.
+This branch extends the published v4 decoder with multi-exception bookkeeping:
+two indexed slots, an overflow counter and a stored-slot counter.
 
 Phase 1 (Bernstein-Yang style divsteps on the reversed remainders f, g):
     swap_t = (delta > 0) and g(0) != 0;  if swap_t: (f, g) <- (g, f), delta <- -delta
