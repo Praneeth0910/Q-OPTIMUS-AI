@@ -8,7 +8,6 @@ For every shot it checks that sigma has its roots exactly at the error positions
 popped in phase 2 is recoverable, and that the Forney formula used by the circuit gives every error value.
 """
 import sys
-from pathlib import Path
 
 import numpy as np
 
