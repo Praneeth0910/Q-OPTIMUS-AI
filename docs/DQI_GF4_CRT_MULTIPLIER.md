@@ -25,7 +25,8 @@ https://github.com/MaricelPS/verifiable-quantum-compilation
 The GF(4^6) Chinese-remainder decomposition uses:
 - evaluation at the four GF(4) roots;
 - one leading-coefficient functional;
-- remainder coordinates for the six irreducible monic quadratics over GF(4).
+- remainder coordinates for one representative from each of the three
+  Frobenius-conjugate pairs of irreducible monic quadratics over GF(4).
 
 Each of the 14 GF(4) products is implemented with three GF(2) AND products
 using a Karatsuba identity, yielding 42 bilinear terms. Each term is a triple
