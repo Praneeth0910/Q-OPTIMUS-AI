@@ -147,15 +147,20 @@ On a Linux host with native KickMix installed, use `--native` instead of
 `kickmix.so` if it is not `<official-root>/kickmix`.
 
 The workflow:
-1. Verifies the exact registry reference hashes and registered verifier files.
+1. Verifies the downloaded `.asset-manifest.json` inventory: exact required-asset
+   contract, canonical relative paths, no symlinks, every file size and SHA-256,
+   and no missing or unlisted files. The manifest hash and inventory totals are
+   recorded in the run report. This proves local post-download integrity; it
+   does not replace trust in the Kaggle source or the competition license review.
+2. Verifies the exact registry reference hashes and registered verifier files.
 2. Runs INVSQRT, DQI and DFTHCSOS serially; DQI also uses a cross-process lock.
-3. Requires the task's full official verified-shot count from the benchmark
+4. Requires the task's full official verified-shot count from the benchmark
    registry before it will create a PASS receipt.
-4. Stores raw verifier logs and content-bound receipts.
-5. Builds a baseline-only `submission.zip`, checks its exact members and CRC,
+5. Stores raw verifier logs and content-bound receipts.
+6. Builds a baseline-only `submission.zip`, checks its exact members and CRC,
    extracts it under the repository's ignored `.runtime/` directory, and
    re-runs all three official verifiers on the extracted files.
-6. Writes `baseline-portfolio-report.json` with both sets of verifier results,
+7. Writes `baseline-portfolio-report.json` with both sets of verifier results,
    artifact hashes, task costs and the geometric-mean round-trip score.
 
 The baseline-only score is computed against freshly measured reference runs
