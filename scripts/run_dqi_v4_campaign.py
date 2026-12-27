@@ -299,6 +299,9 @@ def run_v4_campaign(
             "exception_count_bits": int(
                 getattr(decoder_module, "EXCEPTION_COUNT_BITS", 0)
             ),
+            "stored_exception_count_bits": int(
+                getattr(decoder_module, "STORED_EXCEPTION_COUNT_BITS", 0)
+            ),
             "exception_slots_register_bits": int(
                 getattr(decoder_module, "EXCEPTION_SLOT_BITS", decoder_module.X_BITS)
                 * getattr(decoder_module, "MAX_EXCEPTION_SLOTS", 1)
