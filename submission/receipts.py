@@ -121,16 +121,23 @@ def _registered_verifier_path(
 
 
 def _json_stdout(stdout: str) -> dict[str, Any]:
-    """Parse the verifier's JSON object even if it emitted a leading log line."""
-    start = stdout.find("{")
-    if start < 0:
-        raise CandidateReceiptError("Verifier stdout does not contain a JSON result")
-    try:
-        payload, _ = json.JSONDecoder().raw_decode(stdout[start:])
-    except json.JSONDecodeError as exc:
-        raise CandidateReceiptError(f"Cannot parse verifier JSON result: {exc}") from exc
-    if not isinstance(payload, dict):
-        raise CandidateReceiptError("Verifier JSON result must be an object")
+    """Find the last complete JSON object emitted amid verifier log text."""
+    decoder = json.JSONDecoder()
+    payload: dict[str, Any] | None = None
+    parsed_end = -1
+    for index, character in enumerate(stdout):
+        if character != "{":
+            continue
+        try:
+            value, length = decoder.raw_decode(stdout[index:])
+        except json.JSONDecodeError:
+            continue
+        end = index + length
+        if isinstance(value, dict) and end > parsed_end:
+            payload = value
+            parsed_end = end
+    if payload is None:
+        raise CandidateReceiptError("Verifier stdout does not contain a complete JSON result")
     return payload
 
 
