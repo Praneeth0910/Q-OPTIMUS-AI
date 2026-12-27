@@ -90,8 +90,24 @@ def _build_resources(
     official_root: Path | None,
 ) -> dict[str, Any]:
     """Build one profile; reload the decoder so it reads this profile's bounds."""
-    if official_root is not None:
-        os.environ["Q_OPTIMUS_OFFICIAL_ROOT"] = str(official_root.expanduser().resolve())
+    selected_root = (
+        official_root.expanduser().resolve()
+        if official_root is not None
+        else Path(
+            os.environ.get(
+                "Q_OPTIMUS_OFFICIAL_ROOT",
+                REPOSITORY_ROOT / "data" / "google-verifiable-quantum-circuit-compilation",
+            )
+        ).expanduser().resolve()
+    )
+    os.environ["Q_OPTIMUS_OFFICIAL_ROOT"] = str(selected_root)
+    selected_kickmix = Path(
+        os.environ.get("Q_OPTIMUS_KICKMIX_PATH", selected_root / "kickmix")
+    ).expanduser().resolve()
+    for entry in (selected_kickmix, selected_root / "verifiers"):
+        value = str(entry.resolve())
+        if value not in sys.path:
+            sys.path.insert(0, value)
     os.environ["Q_OPTIMUS_DQI_V4_BOUNDS_PATH"] = str(profile_path.resolve())
 
     if decoder_module is None:
