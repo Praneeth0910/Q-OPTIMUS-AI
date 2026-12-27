@@ -92,7 +92,7 @@ def test_directory_hash_frames_file_boundaries(tmp_path: Path):
     split = tmp_path / "split"
     combined.mkdir()
     split.mkdir()
-    (combined / "a").write_bytes(b"alpha\\x00b\\x00beta")
+    (combined / "a").write_bytes(b"alpha\x00b\x00beta")
     (split / "a").write_bytes(b"alpha")
     (split / "b").write_bytes(b"beta")
     assert artifact_sha256(combined) != artifact_sha256(split)
