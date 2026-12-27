@@ -135,15 +135,28 @@ def _validate_request(request: dict[str, Any]) -> tuple[str, Path, tuple[str, ..
 
 
 def _digest(path: Path) -> str:
+    """Hash artifacts identically to submission.portfolio._hash_directory."""
+    path = Path(path)
+    if path.is_symlink():
+        raise ValueError(f"Candidate artifact must not be a symlink: {path}")
     digest = hashlib.sha256()
-    paths = (
-        sorted(item for item in path.rglob("*") if item.is_file())
-        if path.is_dir()
-        else [path]
-    )
+    if path.is_file():
+        paths = [path]
+    elif path.is_dir():
+        entries = [path, *path.rglob("*")]
+        for entry in entries:
+            if entry.is_symlink():
+                raise ValueError(f"Candidate artifact contains a symlink: {entry}")
+        paths = sorted(item for item in entries if item.is_file())
+    else:
+        raise FileNotFoundError(f"Candidate artifact does not exist: {path}")
+
     for item in paths:
         if path.is_dir():
-            digest.update(item.relative_to(path).as_posix().encode("utf-8"))
+            relative = item.relative_to(path).as_posix().encode("utf-8")
+            digest.update(len(relative).to_bytes(8, "big"))
+            digest.update(relative)
+            digest.update(item.stat().st_size.to_bytes(8, "big"))
         with item.open("rb") as handle:
             for chunk in iter(lambda: handle.read(1024 * 1024), b""):
                 digest.update(chunk)

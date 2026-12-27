@@ -85,6 +85,97 @@ from submission.portfolio import _hash_directory
 print(_hash_directory(Path("candidates/dfthcsos")))
 ```
 
+## Create a receipt from an official verifier result
+
+Use `submission.receipts.write_candidate_receipt` with the typed
+`VerificationResult` returned by `VerifierAdapter`:
+
+```python
+from pathlib import Path
+from submission.receipts import write_candidate_receipt
+
+receipt = write_candidate_receipt(
+    verification_result,
+    artifact_path=Path("runs/invsqrt/candidate.kmb"),
+    verifier_path=Path("data/google-verifiable-quantum-circuit-compilation/verifiers/invsqrt/verify_submission_invsqrt.py"),
+    official_root=Path("data/google-verifiable-quantum-circuit-compilation"),
+    output_path=Path("runs/invsqrt/receipt.json"),
+    full_run=True,  # caller asserts the complete official workload was used
+    source_revision="<candidate-git-commit>",
+)
+```
+
+The writer refuses non-PASS, non-official, nonzero-exit, partial, or
+artifact-hash-mismatched results. It requires the verifier path to match the
+benchmark registry, hashes the actual verifier file, and records that hash as
+the content-addressed verifier version. The generic artifact-tree SHA used by
+the adapter and packager is stored separately from any benchmark-native
+submission digest. For DFTHCSOS, the writer recomputes the official
+`submission_sha256` with the downloaded verifier's own KickMix loader and
+canonical serializer, then requires exact agreement with the raw verifier JSON.
+The raw stdout and stderr are written beside the JSON as
+`receipt.json.stdout.log` and `receipt.json.stderr.log`, with their hashes,
+runtime and peak memory recorded in the receipt.
+
+For DFTHCSOS, the writer requires KickMix, loads every ANGLE file to measure
+its actual qubit width, and cross-checks the maximum against the official
+verifier's `resources.angles_qubits` field. It also checks the registered
+ten-circuit count, score and shot count, and independently recomputes the
+official circuit-plus-NPZ `submission_sha256`. It does not trust a
+caller-supplied width list or submission digest.
+
+**The `full_run=True` argument is an explicit caller assertion**, not an
+independent cryptographic proof that every official shot/address was run. The
+caller must set it only after confirming the task-specific full workload and
+parameters. The JSON receipt remains provenance metadata, not a signed
+attestation. Failed runs should still be retained in the experiment tracker
+with their raw logs; they must never be turned into candidate PASS receipts.
+
+## Full baseline-only round-trip
+
+After accepting the Kaggle rules, authenticating Kaggle CLI, and fetching the
+official assets, run the complete reference-package round-trip:
+
+```powershell
+python scripts/fetch_competition_assets.py
+$env:Q_OPTIMUS_WSL_PYTHON = "/home/<user>/.venv-kickmix/bin/python"
+python scripts/run_baseline_portfolio.py --authorize-official-verification --wsl
+```
+
+On a Linux host with native KickMix installed, use `--native` instead of
+`--wsl`. Set `Q_OPTIMUS_KICKMIX_PATH` to the directory containing
+`kickmix.so` if it is not `<official-root>/kickmix`.
+
+The workflow:
+1. Verifies the exact registry reference hashes and registered verifier files.
+2. Runs INVSQRT, DQI and DFTHCSOS serially; DQI also uses a cross-process lock.
+3. Requires the task's full official verified-shot count from the benchmark
+   registry before it will create a PASS receipt.
+4. Stores raw verifier logs and content-bound receipts.
+5. Builds a baseline-only `submission.zip`, checks its exact members and CRC,
+   extracts it under the repository's ignored `.runtime/` directory, and
+   re-runs all three official verifiers on the extracted files.
+6. Writes `baseline-portfolio-report.json` with both sets of verifier results,
+   artifact hashes, task costs and the geometric-mean round-trip score.
+
+The baseline-only score is computed against freshly measured reference runs
+from the same invocation and should be approximately 1.0. It is a reproducible
+packaging gate, not an optimization result and cannot establish the target
+score of 38.315. No Kaggle submission is performed.
+
+Do not use the workflow until the official competition rules are accepted and
+Kaggle credentials are configured locally. Missing assets or KickMix produce
+a `NOT_READY` report. A missing full-shot count, any verifier failure, a
+receipt/hash mismatch, or a package re-verification failure prevents a final
+PASS. The workflow preserves failure logs and never substitutes a historical
+YAML score for an observed official score.
+
+The DFTHCSOS receipt path measures ANGLE widths with the same configured
+KickMix runtime: native KickMix for native execution, or the configured WSL
+Python interpreter when `--wsl` is selected. Native and WSL verifier
+processes must use the canonical directory digest used by the portfolio
+packager; merge the digest-contract follow-up PRs before this workflow is run.
+
 ## Build the ZIP
 
 Install the project's test/runtime dependencies (NumPy is required for safe NPZ inspection), then run:
