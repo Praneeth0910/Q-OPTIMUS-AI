@@ -198,12 +198,16 @@ def test_dfthcsos_receipt_measures_each_angle_circuit_with_kickmix(
             return SimpleNamespace(num_qubits=widths[Path(path).name])
 
     monkeypatch.setitem(sys.modules, "kickmix", SimpleNamespace(Circuit=FakeCircuit))
+    monkeypatch.setattr(
+        receipts, "_official_dfthcsos_submission_sha256", lambda *args, **kwargs: "a" * 64
+    )
     stdout = json.dumps(
         {
             "status": "PASS",
             "score": 12.5,
             "verified_shots": 254464,
             "num_circuits": 10,
+            "submission_sha256": "a" * 64,
             "resources": {"angles_qubits": 72},
             "metrics": {"error_1": 0.001, "error_2": 0.002},
         }
@@ -222,6 +226,7 @@ def test_dfthcsos_receipt_measures_each_angle_circuit_with_kickmix(
     )
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     assert receipt["angle_qubit_counts"] == [64, 72, 64, 64, 64, 64, 64, 64, 64, 64]
+    assert receipt["official_submission_sha256"] == "a" * 64
     assert receipt["resource_metrics"]["official_resources"]["angles_qubits"] == 72
 
 
@@ -248,11 +253,15 @@ def test_dfthcsos_receipt_rejects_disagreement_with_official_resource_summary(
             return SimpleNamespace(num_qubits=64)
 
     monkeypatch.setitem(sys.modules, "kickmix", SimpleNamespace(Circuit=FakeCircuit))
+    monkeypatch.setattr(
+        receipts, "_official_dfthcsos_submission_sha256", lambda *args, **kwargs: "a" * 64
+    )
     stdout = json.dumps({
         "status": "PASS",
         "score": 12.5,
         "verified_shots": 254464,
         "num_circuits": 10,
+        "submission_sha256": "a" * 64,
         "resources": {"angles_qubits": 65},
         "metrics": {},
     })
@@ -302,3 +311,53 @@ def test_dfthcsos_width_measurement_uses_configured_wsl_kickmix(
     assert captured["command"][0:3] == ["wsl.exe", "-e", "env"]
     assert "/home/test/.venv-kickmix/bin/python" in captured["command"]
     assert captured["kwargs"]["timeout"] == 180
+
+
+def test_dfthcsos_receipt_rejects_mismatched_official_submission_hash(
+    tmp_path, monkeypatch
+):
+    artifact = tmp_path / "dfthcsos"
+    artifact.mkdir()
+    for index in range(10):
+        (artifact / f"angle_k_{index}.kmb").write_bytes(f"angle-{index}".encode())
+    np.savez(
+        artifact / "submission.npz",
+        U=np.zeros((1, 1, 76)),
+        W=np.ones((1, 1, 1)),
+        H2_I=np.ones((1, 1)),
+        H1_I=np.array(0.0),
+        Hsym_lower=np.zeros(2926),
+        tree_edges=np.column_stack((np.arange(75), np.arange(1, 76))),
+    )
+
+    class FakeCircuit:
+        @staticmethod
+        def from_file(path, *, format):
+            return SimpleNamespace(num_qubits=64)
+
+    monkeypatch.setitem(sys.modules, "kickmix", SimpleNamespace(Circuit=FakeCircuit))
+    monkeypatch.setattr(
+        receipts, "_official_dfthcsos_submission_sha256", lambda *args, **kwargs: "a" * 64
+    )
+    stdout = json.dumps({
+        "status": "PASS",
+        "score": 12.5,
+        "verified_shots": 254464,
+        "num_circuits": 10,
+        "submission_sha256": "b" * 64,
+        "resources": {"angles_qubits": 64},
+        "metrics": {},
+    })
+    result = _result("DFTHCSOS", artifact, stdout=stdout)
+    official_root = tmp_path / "official-assets"
+    verifier = _registered_verifier(official_root, "DFTHCSOS")
+
+    with pytest.raises(CandidateReceiptError, match="independently recomputed"):
+        write_candidate_receipt(
+            result,
+            artifact_path=artifact,
+            verifier_path=verifier,
+            official_root=official_root,
+            output_path=tmp_path / "receipt.json",
+            full_run=True,
+        )
