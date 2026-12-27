@@ -395,3 +395,17 @@ def test_official_dfthcsos_hash_is_recomputed_with_wsl_verifier_runtime(
     assert "dfthcsos.verify" in captured["command"][6]
     assert "/home/test/.venv-kickmix/bin/python" in captured["command"]
     assert captured["kwargs"]["timeout"] == 180
+
+
+def test_receipt_parser_selects_last_complete_json_object_from_logs():
+    log = (
+        "verifier startup {\"phase\": \"initializing\"}\\n"
+        "official summary: "
+        + json.dumps({"status": "PASS", "score": 12.5, "verified_shots": 254464})
+        + "\\ntrailer"
+    )
+    assert receipts._json_stdout(log) == {
+        "status": "PASS",
+        "score": 12.5,
+        "verified_shots": 254464,
+    }
