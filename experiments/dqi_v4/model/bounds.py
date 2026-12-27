@@ -96,6 +96,10 @@ def bounds(ks, recs, kmin=KMIN):
     out = {k: [int(x) for x in v] for k, v in b.items()}
     out['LVF'] = [max(a, c, d) for a, c, d in zip(out['VF'], out['W2'], out['M2'])]
     out['LVG'] = [max(a, c, d) for a, c, d in zip(out['VG'], out['W2'], out['M2'])]
+    out['delta_range'] = [int(dl.min()), int(dl.max())]
+    return out
+
+
 def collect_samples(
     n_random: int,
     n_per_weight: int,
