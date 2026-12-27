@@ -41,7 +41,7 @@ def _result(
         candidate_id=f"{task.lower()}-candidate-001",
         status=status,
         official_score=12.5,
-        verified_shots=256,
+        verified_shots={"INVSQRT": 200540928, "DQI": 102400, "DFTHCSOS": 254464}[task],
         resource_metrics={"fixture": True},
         circuit_sha256=digest or _artifact_hash(artifact),
         verifier_exit_code=0 if status is VerificationStatus.PASS else 1,
@@ -181,7 +181,12 @@ def test_dfthcsos_receipt_measures_each_angle_circuit_with_kickmix(
         tree_edges=np.column_stack((np.arange(75), np.arange(1, 76))),
     )
 
-    widths = {"angle_k_0.kmb": 64, "angle_k_1.kmx": 72}
+    widths = {
+        f"angle_k_{index}.{'kmb' if index % 2 == 0 else 'kmx'}": (
+            72 if index == 1 else 64
+        )
+        for index in range(10)
+    }
 
     class FakeCircuit:
         @staticmethod
@@ -194,8 +199,8 @@ def test_dfthcsos_receipt_measures_each_angle_circuit_with_kickmix(
         {
             "status": "PASS",
             "score": 12.5,
-            "verified_shots": 256,
-            "num_circuits": 2,
+            "verified_shots": 254464,
+            "num_circuits": 10,
             "resources": {"angles_qubits": 72},
             "metrics": {"error_1": 0.001, "error_2": 0.002},
         }
@@ -213,7 +218,7 @@ def test_dfthcsos_receipt_measures_each_angle_circuit_with_kickmix(
         full_run=True,
     )
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
-    assert receipt["angle_qubit_counts"] == [64, 72]
+    assert receipt["angle_qubit_counts"] == [64, 72, 64, 64, 64, 64, 64, 64, 64, 64]
     assert receipt["resource_metrics"]["official_resources"]["angles_qubits"] == 72
 
 
@@ -222,7 +227,8 @@ def test_dfthcsos_receipt_rejects_disagreement_with_official_resource_summary(
 ):
     artifact = tmp_path / "dfthcsos"
     artifact.mkdir()
-    (artifact / "angle_k_0.kmb").write_bytes(b"angle")
+    for index in range(10):
+        (artifact / f"angle_k_{index}.kmb").write_bytes(f"angle-{index}".encode())
     np.savez(
         artifact / "submission.npz",
         U=np.zeros((1, 1, 76)),
@@ -242,8 +248,8 @@ def test_dfthcsos_receipt_rejects_disagreement_with_official_resource_summary(
     stdout = json.dumps({
         "status": "PASS",
         "score": 12.5,
-        "verified_shots": 256,
-        "num_circuits": 1,
+        "verified_shots": 254464,
+        "num_circuits": 10,
         "resources": {"angles_qubits": 65},
         "metrics": {},
     })
