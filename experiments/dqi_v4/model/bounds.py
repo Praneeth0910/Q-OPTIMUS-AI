@@ -161,10 +161,13 @@ def main(n_random: int, n_per_weight: int, kmin: int) -> Path:
     ).expanduser().resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     if output.exists():
-        raise FileExistsError(f"refusing to overwrite existing generated bounds: {output}")
+        raise FileExistsError(
+            f"refusing to overwrite existing generated bounds: {output}"
+        )
     output.write_text(json.dumps(profile, indent=2) + "\n", encoding="utf-8")
     print(f"{len(ks)} shots, sigma correct in {sigma_ok.sum()}")
-    print(f"double-exception random shots: {(exceptions[:n_random] >= 2).sum()}/{n_random}")
+    double_count = int((exceptions[:n_random] >= 2).sum())
+    print(f"double-exception random shots: {double_count}/{n_random}")
     print("wrote", output)
     return output
 
