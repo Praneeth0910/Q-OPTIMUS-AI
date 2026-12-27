@@ -189,12 +189,19 @@ def _verify_pair(
     )
     results = []
     for salt in salts:
-        row: dict[str, Any] = {"salt": salt}
+        common_seed = int.from_bytes(
+            hashlib.sha256(
+                b"Q-OPTIMUS-DQI-COMPARISON\\0" + salt.encode("utf-8")
+            ).digest()[:8],
+            "little",
+        )
+        row: dict[str, Any] = {"salt": salt, "common_seed": common_seed}
         for label, circuit in (("baseline", baseline), ("candidate_42and", candidate)):
             try:
                 summary = verifier_module.verify(
                     circuit,
                     spec,
+                    seed=common_seed,
                     salt=salt,
                     batch_size=batch_size,
                     log2_delta=log2_delta,
@@ -260,6 +267,14 @@ def build_and_optionally_verify(
         or log2_delta > 0
     ):
         raise ValueError("log2_delta must be a number <= 0")
+
+    if authorize_official_verification and (m, n, degree) != (4095, 70, 12):
+        raise ValueError(
+            "official baseline comparison is pinned to the competition instance "
+            "(m=4095, n=70, degree=12)"
+        )
+    if output.suffix.lower() not in {".kmb", ".kmx"}:
+        raise ValueError("candidate output suffix must be .kmb or .kmx")
 
     root = _resolve_official_root(official_root)
     km, reference_module, verifier_module, asset_hashes = _load_official_runtime(root)
