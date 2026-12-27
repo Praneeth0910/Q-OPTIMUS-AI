@@ -117,6 +117,51 @@ parameters. The JSON receipt remains provenance metadata, not a signed
 attestation. Failed runs should still be retained in the experiment tracker
 with their raw logs; they must never be turned into candidate PASS receipts.
 
+## Full baseline-only round-trip
+
+After accepting the Kaggle rules, authenticating Kaggle CLI, and fetching the
+official assets, run the complete reference-package round-trip:
+
+```powershell
+python scripts/fetch_competition_assets.py
+$env:Q_OPTIMUS_WSL_PYTHON = "/home/<user>/.venv-kickmix/bin/python"
+python scripts/run_baseline_portfolio.py --authorize-official-verification --wsl
+```
+
+On a Linux host with native KickMix installed, use `--native` instead of
+`--wsl`. Set `Q_OPTIMUS_KICKMIX_PATH` to the directory containing
+`kickmix.so` if it is not `<official-root>/kickmix`.
+
+The workflow:
+1. Verifies the exact registry reference hashes and registered verifier files.
+2. Runs INVSQRT, DQI and DFTHCSOS serially; DQI also uses a cross-process lock.
+3. Requires the task's full official verified-shot count from the benchmark
+   registry before it will create a PASS receipt.
+4. Stores raw verifier logs and content-bound receipts.
+5. Builds a baseline-only `submission.zip`, checks its exact members and CRC,
+   extracts it under the repository's ignored `.runtime/` directory, and
+   re-runs all three official verifiers on the extracted files.
+6. Writes `baseline-portfolio-report.json` with both sets of verifier results,
+   artifact hashes, task costs and the geometric-mean round-trip score.
+
+The baseline-only score is computed against freshly measured reference runs
+from the same invocation and should be approximately 1.0. It is a reproducible
+packaging gate, not an optimization result and cannot establish the target
+score of 38.315. No Kaggle submission is performed.
+
+Do not use the workflow until the official competition rules are accepted and
+Kaggle credentials are configured locally. Missing assets or KickMix produce
+a `NOT_READY` report. A missing full-shot count, any verifier failure, a
+receipt/hash mismatch, or a package re-verification failure prevents a final
+PASS. The workflow preserves failure logs and never substitutes a historical
+YAML score for an observed official score.
+
+The DFTHCSOS receipt path measures ANGLE widths with the same configured
+KickMix runtime: native KickMix for native execution, or the configured WSL
+Python interpreter when `--wsl` is selected. Native and WSL verifier
+processes must use the canonical directory digest used by the portfolio
+packager; merge the digest-contract follow-up PRs before this workflow is run.
+
 ## Build the ZIP
 
 Install the project's test/runtime dependencies (NumPy is required for safe NPZ inspection), then run:
