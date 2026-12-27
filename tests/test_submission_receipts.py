@@ -361,3 +361,37 @@ def test_dfthcsos_receipt_rejects_mismatched_official_submission_hash(
             output_path=tmp_path / "receipt.json",
             full_run=True,
         )
+
+
+def test_official_dfthcsos_hash_is_recomputed_with_wsl_verifier_runtime(
+    tmp_path, monkeypatch
+):
+    artifact = tmp_path / "dfthcsos"
+    artifact.mkdir()
+    monkeypatch.setattr(
+        receipts, "_resolve_wsl_python", lambda: "/home/test/.venv-kickmix/bin/python"
+    )
+    monkeypatch.setattr(receipts, "_to_wsl_path", lambda path: str(path))
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        captured["kwargs"] = kwargs
+        return receipts.subprocess.CompletedProcess(
+            command,
+            0,
+            stdout=json.dumps({"submission_sha256": "c" * 64}) + "\\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(receipts.subprocess, "run", fake_run)
+    digest = receipts._official_dfthcsos_submission_sha256(
+        artifact,
+        official_root=tmp_path / "official",
+        use_wsl_runner=True,
+    )
+    assert digest == "c" * 64
+    assert captured["command"][0:3] == ["wsl.exe", "-e", "env"]
+    assert "dfthcsos.verify" in captured["command"][6]
+    assert "/home/test/.venv-kickmix/bin/python" in captured["command"]
+    assert captured["kwargs"]["timeout"] == 180
