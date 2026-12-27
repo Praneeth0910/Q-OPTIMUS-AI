@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import random
 
-from evaluation.dqi_field import FIELD_ORDER, FIELD_SIZE, gf_inverse, gf_multiply
+from evaluation.dqi_field import FIELD_SIZE, gf_inverse, gf_multiply
 from evaluation.dqi_rs_model import decode_syndromes, syndrome_sequence
 from ..model import gf
 
