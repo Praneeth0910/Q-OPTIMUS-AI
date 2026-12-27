@@ -51,7 +51,10 @@ def artifact_sha256(path: Path) -> str:
         files = [path]
     elif path.is_dir():
         files = []
-        for item in sorted(path.rglob("*"), key=lambda entry: entry.relative_to(path).as_posix()):
+        for item in sorted(
+            path.rglob("*"),
+            key=lambda entry: entry.relative_to(path).as_posix(),
+        ):
             if item.is_symlink():
                 raise ValueError(f"Artifact contains a symlink: {item}")
             if item.is_file():
@@ -105,7 +108,12 @@ def _resolve_official_asset(
     root = Path(official_root).expanduser().resolve()
     relative = Path(relative_path)
     windows = PureWindowsPath(str(relative))
-    if relative.is_absolute() or windows.is_absolute() or windows.drive or ".." in relative.parts:
+    if (
+        relative.is_absolute()
+        or windows.is_absolute()
+        or windows.drive
+        or ".." in relative.parts
+    ):
         raise ValueError(f"{label} escapes the official asset root: {relative}")
 
     candidate = root
