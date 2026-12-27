@@ -27,7 +27,8 @@ def test_full_circuit_on_verifier_shots():
     spec = V.ProblemSpecDQI.benchmark_instance(num_shots=2560)   # fewer shots fail the 2^-128 bound
     out = V.verify(circuit, spec, seed=3, max_workers=1)
     assert out['status'] == 'PASS'
-    # By design about 1 shot in 10,000 fails (two exception steps, or error weight below 20).
+    # Remaining unsupported cases include error weights below 20 or more than
+    # two exceptional steps; the fixed seed must still satisfy verifier PASS.
     assert out['value_errors'] + out['phase_errors'] <= 2
     assert circuit.num_qubits >= 1827
 
