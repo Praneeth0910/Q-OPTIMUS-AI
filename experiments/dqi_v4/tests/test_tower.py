@@ -2,8 +2,9 @@
 import numpy as np
 import pytest
 
+km = pytest.importorskip("kickmix")
+
 from .. import tower
-import kickmix as km
 
 GF = km.GF2Field(12)
 
