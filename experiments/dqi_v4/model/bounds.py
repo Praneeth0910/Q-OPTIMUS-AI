@@ -26,8 +26,8 @@ OUT = Path(__file__).resolve().parents[1] / f'bounds_k{KMIN}.json'
 def simulate(args):
     """One shot. Returns its weight, whether sigma was right, and per-step length records."""
     seed, weight = args
-    from dqi import verify_submission_dqi as V
-    probs = V.optimal_dqi_weights(4095, 35, 12, 2016) ** 2
+    from evaluation.dqi_sampling import optimal_dqi_weight_probabilities
+    probs = optimal_dqi_weight_probabilities()
     rng = np.random.default_rng(seed)
     S, _, pos, _ = gf.sample(rng, weight=weight, probs=probs)
     rec = np.zeros((N, 16), dtype=np.int64)
