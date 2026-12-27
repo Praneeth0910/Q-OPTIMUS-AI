@@ -51,8 +51,8 @@ clears later overflow events before clearing those two slots. Register
 bookkeeping is therefore reversible for up to the full 70-step event range,
 but decoder correctness is still only guaranteed for shots with at most two
 exceptional steps: later indices are counted but not stored for swap
-reconstruction. The official verifier's multi-salt
-result is the acceptance gate.
+reconstruction. The official verifier's multi-salt result is the acceptance
+gate.
 
 ## Local validation sequence
 
