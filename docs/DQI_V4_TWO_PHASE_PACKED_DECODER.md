@@ -6,7 +6,7 @@ MIT-licensed repository:
     https://github.com/MaricelPS/verifiable-quantum-compilation
 
 The MIT license text is retained in
-licenses/DQI_GF4_MULTIPLIER_MIT_LICENSE.txt. Competition data, the official
+licenses/DQI_V4_UPSTREAM_MIT_LICENSE.txt. Competition data, the official
 verifier and KickMix binary remain local and are not redistributed.
 
 ## What is being ported
