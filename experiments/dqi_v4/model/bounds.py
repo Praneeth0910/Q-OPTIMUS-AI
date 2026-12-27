@@ -18,7 +18,9 @@ import numpy as np
 from .. import _paths  # noqa: E402,F401
 from . import gf  # noqa: E402
 from .two_phase import N, tlen  # noqa: E402
+from evaluation.dqi_sampling import optimal_dqi_weight_probabilities
 
+WEIGHT_PROBABILITIES = optimal_dqi_weight_probabilities()
 KMIN = 20                     # shots with fewer errors (probability ~1e-5) are allowed to fail
 OUT = Path(__file__).resolve().parents[1] / f'bounds_k{KMIN}.json'
 
@@ -26,10 +28,8 @@ OUT = Path(__file__).resolve().parents[1] / f'bounds_k{KMIN}.json'
 def simulate(args):
     """One shot. Returns its weight, whether sigma was right, and per-step length records."""
     seed, weight = args
-    from evaluation.dqi_sampling import optimal_dqi_weight_probabilities
-    probs = optimal_dqi_weight_probabilities()
     rng = np.random.default_rng(seed)
-    S, _, pos, _ = gf.sample(rng, weight=weight, probs=probs)
+    S, _, pos, _ = gf.sample(rng, weight=weight, probs=WEIGHT_PROBABILITIES)
     rec = np.zeros((N, 16), dtype=np.int64)
     f, g, delta = [1] + [0] * N, [S[N - 1 - i] for i in range(N)] + [0], 1
     stash, swaps = [], []
