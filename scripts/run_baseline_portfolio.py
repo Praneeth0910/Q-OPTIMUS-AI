@@ -22,22 +22,29 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Mapping
 
-from benchmarks.registry import list_benchmarks
-from evaluation.dqi_lock import dqi_exclusive_lock
-from evaluation.verifier_adapter import (
+# Direct execution as python scripts/run_baseline_portfolio.py places the
+# scripts/ directory, not the repository root, at sys.path[0].
+_REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPOSITORY_ROOT))
+
+from benchmarks.registry import list_benchmarks  # noqa: E402
+from scripts.fetch_competition_assets import MANIFEST_NAME, REQUIRED_ASSETS  # noqa: E402
+from evaluation.dqi_lock import dqi_exclusive_lock  # noqa: E402
+from evaluation.verifier_adapter import (  # noqa: E402
     REPOSITORY_ROOT,
     VerificationRequest,
     VerificationResult,
     VerificationStatus,
     VerifierAdapter,
 )
-from submission.portfolio import (
+from submission.portfolio import (  # noqa: E402
     CandidateManifest,
     assemble_submission,
     load_candidate_manifest,
 )
-from submission import receipts
-from submission.receipts import write_candidate_receipt
+from submission import receipts  # noqa: E402
+from submission.receipts import write_candidate_receipt  # noqa: E402
 
 COMPETITION_SLUG = "google-verifiable-quantum-circuit-compilation"
 DEFAULT_OFFICIAL_ROOT = REPOSITORY_ROOT / "data" / COMPETITION_SLUG
@@ -153,6 +160,161 @@ def _git_revision(repository_root: Path) -> str | None:
     return completed.stdout.strip() if completed.returncode == 0 else None
 
 
+def _verify_downloaded_asset_manifest(official_root: Path) -> dict[str, Any]:
+    """Verify every file against the Kaggle fetcher's inventory manifest.
+
+    The manifest is a local integrity record created immediately after download;
+    it does not independently authenticate Kaggle's publisher or replace license
+    and rules review. It does ensure the exact local bundle has not drifted.
+    """
+    root = _absolute_without_symlinks(official_root, label="Official asset root")
+    manifest_path = _absolute_without_symlinks(
+        root / MANIFEST_NAME, label="Competition asset manifest"
+    )
+    if not manifest_path.is_file():
+        raise FileNotFoundError(
+            f"Competition asset manifest is missing: {manifest_path}. "
+            "Re-fetch the official assets with scripts/fetch_competition_assets.py."
+        )
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Cannot read competition asset manifest: {exc}") from exc
+
+    if not isinstance(manifest, dict):
+        raise ValueError("Competition asset manifest must be a JSON object")
+    if manifest.get("schema_version") != 1:
+        raise ValueError(
+            f"Unsupported competition asset manifest schema: {manifest.get('schema_version')!r}"
+        )
+    if manifest.get("competition") != COMPETITION_SLUG:
+        raise ValueError(
+            "Competition asset manifest slug does not match "
+            f"{COMPETITION_SLUG!r}"
+        )
+
+    required_assets = manifest.get("required_assets")
+    if (
+        not isinstance(required_assets, list)
+        or any(not isinstance(item, str) for item in required_assets)
+        or len(required_assets) != len(set(required_assets))
+        or set(required_assets) != set(REQUIRED_ASSETS)
+    ):
+        raise ValueError(
+            "Competition asset manifest required_assets does not match the "
+            "fetcher's current required-asset contract"
+        )
+
+    entries = manifest.get("files")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("Competition asset manifest has no file inventory")
+
+    recorded: dict[str, dict[str, Any]] = {}
+    total_bytes = 0
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("Competition asset manifest contains a non-object file entry")
+        relative_text = entry.get("path")
+        size_bytes = entry.get("size_bytes")
+        digest = entry.get("sha256")
+        if (
+            not isinstance(relative_text, str)
+            or not relative_text
+            or "\\" in relative_text
+        ):
+            raise ValueError(
+                f"Competition asset manifest contains an unsafe path: {relative_text!r}"
+            )
+        relative_posix = PurePosixPath(relative_text)
+        relative_windows = PureWindowsPath(relative_text)
+        if (
+            relative_posix.is_absolute()
+            or relative_windows.is_absolute()
+            or relative_windows.drive
+            or ".." in relative_posix.parts
+            or not relative_posix.parts
+            or relative_posix.as_posix() != relative_text
+        ):
+            raise ValueError(
+                f"Competition asset manifest path is not canonical: {relative_text!r}"
+            )
+        if (
+            isinstance(size_bytes, bool)
+            or not isinstance(size_bytes, int)
+            or size_bytes < 0
+        ):
+            raise ValueError(
+                f"Competition asset manifest has an invalid size for {relative_text}"
+            )
+        if not isinstance(digest, str) or len(digest) != 64 or any(
+            character not in "0123456789abcdef" for character in digest
+        ):
+            raise ValueError(
+                f"Competition asset manifest has an invalid SHA-256 for {relative_text}"
+            )
+        if relative_text == MANIFEST_NAME or relative_text in recorded:
+            raise ValueError(
+                f"Competition asset manifest contains a duplicate/reserved path: {relative_text}"
+            )
+
+        asset_path = _absolute_without_symlinks(
+            root / Path(*relative_posix.parts),
+            label=f"Competition asset {relative_text}",
+        )
+        if not asset_path.is_file():
+            raise FileNotFoundError(
+                f"Manifest asset is missing or not a regular file: {asset_path}"
+            )
+        actual_size = asset_path.stat().st_size
+        if actual_size != size_bytes:
+            raise ValueError(
+                f"Competition asset size mismatch for {relative_text}: "
+                f"expected {size_bytes}, got {actual_size}"
+            )
+        actual_digest = _sha256_file(asset_path)
+        if actual_digest != digest:
+            raise ValueError(
+                f"Competition asset SHA-256 mismatch for {relative_text}: "
+                f"expected {digest}, got {actual_digest}"
+            )
+        recorded[relative_text] = entry
+        total_bytes += actual_size
+
+    missing_required = sorted(set(REQUIRED_ASSETS) - set(recorded))
+    if missing_required:
+        raise ValueError(
+            "Competition asset manifest omits required files: "
+            + ", ".join(missing_required)
+        )
+
+    actual_paths: set[str] = set()
+    for path in root.rglob("*"):
+        if path.is_symlink():
+            raise ValueError(f"Competition asset bundle contains a symlink: {path}")
+        if path.is_file() and path.name != MANIFEST_NAME:
+            actual_paths.add(path.relative_to(root).as_posix())
+
+    recorded_paths = set(recorded)
+    missing_from_manifest = sorted(actual_paths - recorded_paths)
+    missing_from_disk = sorted(recorded_paths - actual_paths)
+    if missing_from_manifest or missing_from_disk:
+        details = []
+        if missing_from_manifest:
+            details.append("unlisted files: " + ", ".join(missing_from_manifest[:20]))
+        if missing_from_disk:
+            details.append("missing files: " + ", ".join(missing_from_disk[:20]))
+        raise ValueError(
+            "Competition asset bundle does not match its manifest (" + "; ".join(details) + ")"
+        )
+
+    return {
+        "path": manifest_path,
+        "sha256": _sha256_file(manifest_path),
+        "file_count": len(recorded),
+        "total_bytes": total_bytes,
+    }
+
+
 def _preflight(official_root: Path) -> dict[str, Any]:
     root = _absolute_without_symlinks(official_root, label="Official asset root")
     if not root.is_dir():
@@ -161,6 +323,7 @@ def _preflight(official_root: Path) -> dict[str, Any]:
             "Accept the Kaggle competition rules, authenticate Kaggle CLI, then run "
             "scripts/fetch_competition_assets.py."
         )
+    asset_manifest = _verify_downloaded_asset_manifest(root)
 
     kickmix_path = _absolute_without_symlinks(
         Path(os.environ.get("Q_OPTIMUS_KICKMIX_PATH", str(root / "kickmix"))),
@@ -219,6 +382,7 @@ def _preflight(official_root: Path) -> dict[str, Any]:
     os.environ["Q_OPTIMUS_KICKMIX_PATH"] = str(kickmix_path)
     return {
         "official_root": root,
+        "asset_manifest": asset_manifest,
         "kickmix_path": kickmix_path,
         "kickmix_library": kickmix_library,
         "kickmix_sha256": _sha256_file(kickmix_library),
@@ -399,6 +563,12 @@ def run_baseline_portfolio(
     try:
         preflight = _preflight(Path(official_root))
         report["official_root"] = str(preflight["official_root"])
+        report["asset_manifest"] = {
+            "path": str(preflight["asset_manifest"]["path"]),
+            "sha256": preflight["asset_manifest"]["sha256"],
+            "file_count": preflight["asset_manifest"]["file_count"],
+            "total_bytes": preflight["asset_manifest"]["total_bytes"],
+        }
         report["kickmix_library"] = str(preflight["kickmix_library"])
         report["kickmix_sha256"] = preflight["kickmix_sha256"]
         report["historical_registry_reference_scores"] = {
