@@ -401,6 +401,56 @@ class TwoPhaseDecoder:
         b.free(slot_controls)
         b.free(overflow_control)
 
+    def _store_stored_exception_event(self, ctrl, t):
+        """Store the next indexed exception; used only by phase-1 forward and phase-2 reverse."""
+        b = self.b
+        stored_count = self._stored_exception_count_register()
+        selected = b.alloc_qubits(MAX_EXCEPTION_SLOTS)
+        for slot in range(MAX_EXCEPTION_SLOTS):
+            equal, cleanup = self._counter_eq(
+                stored_count, STORED_EXCEPTION_COUNT_BITS, slot
+            )
+            b.init_and(ctrl, equal, selected[slot])
+            cleanup()
+        for slot in range(MAX_EXCEPTION_SLOTS):
+            self._write_x(selected[slot], t, slot)
+        for slot in reversed(range(MAX_EXCEPTION_SLOTS)):
+            equal, cleanup = self._counter_eq(
+                stored_count, STORED_EXCEPTION_COUNT_BITS, slot
+            )
+            b.del_and(ctrl, equal, selected[slot])
+            cleanup()
+        for slot in range(MAX_EXCEPTION_SLOTS):
+            b.iadd(1, target=stored_count, control=selected[slot])
+        b.free(selected)
+
+    def _clear_stored_exception_event(self, ctrl, t):
+        """Clear the latest indexed exception; used only by phase-2 forward."""
+        b = self.b
+        stored_count = self._stored_exception_count_register()
+        selected = b.alloc_qubits(MAX_EXCEPTION_SLOTS)
+        for slot in range(MAX_EXCEPTION_SLOTS):
+            equal, cleanup = self._counter_eq(
+                stored_count,
+                STORED_EXCEPTION_COUNT_BITS,
+                slot + 1,
+            )
+            b.init_and(ctrl, equal, selected[slot])
+            cleanup()
+        for slot in range(MAX_EXCEPTION_SLOTS):
+            self._write_x(selected[slot], t, slot)
+        for slot in reversed(range(MAX_EXCEPTION_SLOTS)):
+            equal, cleanup = self._counter_eq(
+                stored_count,
+                STORED_EXCEPTION_COUNT_BITS,
+                slot + 1,
+            )
+            b.del_and(ctrl, equal, selected[slot])
+            cleanup()
+        for slot in range(MAX_EXCEPTION_SLOTS):
+            b.isub(1, target=stored_count, control=selected[slot])
+        b.free(selected)
+
     def _exception_write(self, sign, gz, t, *, store):
         """Store or clear t+1 when this step is a non-swap with delta < 0 and g0 != 0."""
         b = self.b
@@ -541,9 +591,9 @@ class TwoPhaseDecoder:
         b.init_and(u, sb, exception)
         b.x(sb)
         if restore:
-            self._record_exception_event(exception, t)
+            self._store_stored_exception_event(exception, t)
         else:
-            self._clear_exception_event(exception, t)
+            self._clear_stored_exception_event(exception, t)
         b.del_and(u, sb, exception)
         b.x(sb)
         b.free((exception,))
