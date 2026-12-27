@@ -84,3 +84,35 @@ jobs:
     - name: Run DQI v4 classical and campaign acceptance tests
       run: |
         python -m pytest experiments/dqi_v4/tests/test_two_phase.py experiments/dqi_v4/tests/test_campaign.py -m "not slow" -v --tb=short --maxfail=5
+
+  post-merge-acceptance:
+    name: Post-merge verifier and portfolio acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Python 3.12
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+        cache: 'pip'
+
+    - name: Install test dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements-test.txt
+
+    - name: Run verifier receipt, baseline packaging, DQI lock and artifact digest tests
+      run: |
+        python -m pytest \
+          tests/test_submission_receipts.py \
+          tests/test_baseline_portfolio.py \
+          tests/test_dqi_lock.py \
+          tests/test_artifact_digest_contract.py \
+          tests/test_baseline_audit.py \
+          tests/test_native_verifier_timeout.py \
+          tests/test_submission_portfolio.py \
+          -v --tb=short --maxfail=5
