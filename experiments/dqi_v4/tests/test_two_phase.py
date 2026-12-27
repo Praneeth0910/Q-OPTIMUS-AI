@@ -30,3 +30,18 @@ def test_full_circuit_on_verifier_shots():
     # By design about 1 shot in 10,000 fails (two exception steps, or error weight below 20).
     assert out['value_errors'] + out['phase_errors'] <= 2
     assert circuit.num_qubits == 1811
+
+
+@pytest.mark.parametrize("weight", [0, 1, 2, 7, 19, 20, 27, 35])
+def test_model_decodes_every_supported_error_weight(weight):
+    from evaluation.dqi_sampling import optimal_dqi_weight_probabilities
+
+    del optimal_dqi_weight_probabilities  # fixed-weight fixtures do not need the distribution
+    rng = np.random.default_rng(0xD412 + weight)
+    syndromes, _, positions, values = gf.sample(rng, weight=weight)
+    _, _, stash, swaps, _ = two_phase.phase1(syndromes)
+    vf, vg, records = two_phase.phase2(stash, swaps)
+
+    assert all(record["recoverable"] for record in records)
+    for position, value in zip(positions, values):
+        assert two_phase.forney_value(vf, vg, int(position)) == int(value)
