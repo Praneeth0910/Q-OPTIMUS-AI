@@ -117,6 +117,38 @@ def _fixtures(tmp_path, monkeypatch):
         ),
     )
 
+    required_assets = [
+        "kickmix/kickmix.so",
+        "sample_submission/invsqrt.kmb",
+        "sample_submission/dqi.kmb",
+        "sample_submission/dfthcsos/submission.npz",
+        *(f"sample_submission/dfthcsos/angle_k_{index}.kmb" for index in range(10)),
+        "verifiers/invsqrt/verify.py",
+        "verifiers/dqi/verify.py",
+        "verifiers/dfthcsos/verify.py",
+    ]
+    monkeypatch.setattr(workflow, "REQUIRED_ASSETS", tuple(required_assets))
+    inventory = []
+    for path in sorted(official_root.rglob("*")):
+        if path.is_file() and path.name != workflow.MANIFEST_NAME:
+            inventory.append(
+                {
+                    "path": path.relative_to(official_root).as_posix(),
+                    "size_bytes": path.stat().st_size,
+                    "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                }
+            )
+    asset_manifest = {
+        "schema_version": 1,
+        "competition": workflow.COMPETITION_SLUG,
+        "source": "synthetic test fixture",
+        "required_assets": required_assets,
+        "files": inventory,
+    }
+    (official_root / workflow.MANIFEST_NAME).write_text(
+        json.dumps(asset_manifest, sort_keys=True), encoding="utf-8"
+    )
+
     monkeypatch.setenv("Q_OPTIMUS_KICKMIX_PATH", str(kickmix))
     monkeypatch.delenv("Q_OPTIMUS_WSL_PYTHON", raising=False)
     monkeypatch.setattr(workflow, "list_benchmarks", lambda: tuple(definitions.values()))
@@ -373,3 +405,40 @@ def test_package_round_trip_fails_if_official_dfthcsos_hash_changes(
         if row["benchmark_id"] == "DFTHCSOS"
     )
     assert dfth_row["official_submission_hash_status"] == "ERROR"
+
+
+def test_asset_manifest_rejects_modified_official_file(tmp_path, monkeypatch):
+    official_root, _ = _fixtures(tmp_path, monkeypatch)
+    artifact = official_root / "sample_submission" / "invsqrt.kmb"
+    artifact.write_bytes(b"changed after asset download")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        workflow._verify_downloaded_asset_manifest(official_root)
+
+
+def test_asset_manifest_rejects_unlisted_extra_file(tmp_path, monkeypatch):
+    official_root, _ = _fixtures(tmp_path, monkeypatch)
+    (official_root / "unlisted.bin").write_bytes(b"not in the download manifest")
+    with pytest.raises(ValueError, match="unlisted files"):
+        workflow._verify_downloaded_asset_manifest(official_root)
+
+
+def test_asset_manifest_rejects_traversal_paths(tmp_path, monkeypatch):
+    official_root, _ = _fixtures(tmp_path, monkeypatch)
+    manifest_path = official_root / workflow.MANIFEST_NAME
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["files"][0]["path"] = "../outside.bin"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="not canonical"):
+        workflow._verify_downloaded_asset_manifest(official_root)
+
+
+def test_asset_manifest_requires_the_fetchers_exact_required_asset_contract(
+    tmp_path, monkeypatch
+):
+    official_root, _ = _fixtures(tmp_path, monkeypatch)
+    manifest_path = official_root / workflow.MANIFEST_NAME
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["required_assets"].pop()
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="required_assets does not match"):
+        workflow._verify_downloaded_asset_manifest(official_root)
