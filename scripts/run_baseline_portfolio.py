@@ -425,6 +425,7 @@ def run_baseline_portfolio(
     for item in preflight["benchmarks"]:
         task = item["benchmark_id"]
         definition = definitions[task]
+        record: dict[str, Any] | None = None
         try:
             result = _run_one(
                 definition=definition,
@@ -439,6 +440,7 @@ def run_baseline_portfolio(
             record = _record_result(
                 result, stage="baseline", artifact=item["artifact"], log_dir=logs
             )
+            record["receipt_status"] = "NOT_ATTEMPTED"
             report["baseline_verifications"].append(record)
             expected_shots = definition.baseline.resource_metrics.get("verified_shots")
             if (
@@ -474,15 +476,20 @@ def run_baseline_portfolio(
             record["receipt"] = str(receipt)
             record["receipt_status"] = "WRITTEN"
         except Exception as exc:
-            failures.append(f"{task}: {type(exc).__name__}: {exc}")
-            report["baseline_verifications"].append(
-                {
-                    "benchmark_id": task,
-                    "status": "ERROR",
-                    "error": f"{type(exc).__name__}: {exc}",
-                    "artifact_path": str(item["artifact"]),
-                }
-            )
+            message = f"{type(exc).__name__}: {exc}"
+            failures.append(f"{task}: {message}")
+            if record is not None:
+                record["receipt_status"] = "ERROR"
+                record["receipt_error"] = message
+            else:
+                report["baseline_verifications"].append(
+                    {
+                        "benchmark_id": task,
+                        "status": "ERROR",
+                        "error": message,
+                        "artifact_path": str(item["artifact"]),
+                    }
+                )
 
     if failures or set(candidates) != {"INVSQRT", "DQI", "DFTHCSOS"}:
         report["status"] = "BASELINE_VERIFICATION_FAILED"
