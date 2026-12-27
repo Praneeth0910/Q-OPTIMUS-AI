@@ -168,15 +168,6 @@ class KickMixGf4MultiplierEmitter:
                         right[right_pivot],
                         product_scratch,
                     )
-                elif controlled:
-                    # This branch is defensive; controlled terms always use
-                    # product_scratch even when the term has one output bit.
-                    self._builder.cccx(
-                        left[left_pivot],
-                        right[right_pivot],
-                        control,
-                        outputs[0],
-                    )
                 else:
                     self._builder.ccx(
                         left[left_pivot],
