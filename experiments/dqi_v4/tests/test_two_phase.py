@@ -1,4 +1,4 @@
-"""The submitted two-phase decoder (v4): classical model on random shots, and the full circuit on verifier shots."""
+"""Classical DQI v4 model checks and full-circuit verifier tests."""
 import pytest
 
 import numpy as np  # noqa: E402
@@ -27,9 +27,10 @@ def test_full_circuit_on_verifier_shots():
     spec = V.ProblemSpecDQI.benchmark_instance(num_shots=2560)   # fewer shots fail the 2^-128 bound
     out = V.verify(circuit, spec, seed=3, max_workers=1)
     assert out['status'] == 'PASS'
-    # By design about 1 shot in 10,000 fails (two exception steps, or error weight below 20).
+    # Remaining unsupported cases include error weights below 20 or more than
+    # two exceptional steps; the fixed seed must still satisfy verifier PASS.
     assert out['value_errors'] + out['phase_errors'] <= 2
-    assert circuit.num_qubits == 1811
+    assert circuit.num_qubits >= 1827
 
 
 @pytest.mark.parametrize("weight", [0, 1, 2, 7, 19, 20, 27, 35])
@@ -42,3 +43,60 @@ def test_model_decodes_every_supported_error_weight(weight):
     assert all(record["recoverable"] for record in records)
     for position, value in zip(positions, values):
         assert two_phase.forney_value(vf, vg, int(position)) == int(value)
+
+
+
+
+
+def test_overflow_count_is_untouched_during_phase2_slot_replay():
+    state = ((0, 0), 0, 0)
+    events = (3, 11, 28, 66)
+    for step in events:
+        state = two_phase.record_exception_event(*state, step)
+    assert state == ((4, 12), 2, 2)
+
+    # The two indexed events are the first two chronologically. Phase 2
+    # encounters them last while traversing downwards.
+    state = two_phase.clear_stored_exception_event(*state, 11)
+    state = two_phase.clear_stored_exception_event(*state, 3)
+    assert state == ((0, 0), 2, 0)
+
+    # Reverse phase 2 restores only the indexed pair; overflow is unchanged.
+    state = two_phase.record_stored_exception_event(*state, 3)
+    state = two_phase.record_stored_exception_event(*state, 11)
+    assert state == ((4, 12), 2, 2)
+
+    # Phase 1 reverse handles later overflow events first, then stored slots.
+    for step in reversed(events):
+        state = two_phase.clear_exception_event(*state, step)
+    assert state == ((0, 0), 0, 0)
+
+
+def test_exception_overflow_counter_covers_all_seventy_steps_without_wrapping():
+    state = ((0, 0), 0, 0)
+    events = tuple(range(two_phase.N))
+    for step in events:
+        state = two_phase.record_exception_event(*state, step)
+    assert state == ((1, 2), two_phase.MAX_EXCEPTION_OVERFLOW, 2)
+
+    state = two_phase.clear_stored_exception_event(*state, 1)
+    state = two_phase.clear_stored_exception_event(*state, 0)
+    assert state == ((0, 0), two_phase.MAX_EXCEPTION_OVERFLOW, 0)
+    state = two_phase.record_stored_exception_event(*state, 0)
+    state = two_phase.record_stored_exception_event(*state, 1)
+    assert state == ((1, 2), two_phase.MAX_EXCEPTION_OVERFLOW, 2)
+
+    for step in reversed(events):
+        state = two_phase.clear_exception_event(*state, step)
+    assert state == ((0, 0), 0, 0)
+
+
+def test_exception_slot_model_rejects_order_mismatch_and_invalid_state():
+    with pytest.raises(ValueError, match="reverse order"):
+        two_phase.clear_stored_exception_event((4, 12), 0, 2, 3)
+    with pytest.raises(ValueError, match="stored_count does not match"):
+        two_phase.record_exception_event((4, 0), 0, 0, 9)
+    with pytest.raises(OverflowError, match="capacity exceeded"):
+        two_phase.record_exception_event(
+            (1, 2), two_phase.MAX_EXCEPTION_OVERFLOW, 2, 9
+        )

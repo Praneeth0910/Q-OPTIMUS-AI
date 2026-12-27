@@ -11,7 +11,7 @@ from scripts import run_dqi_v4_campaign as campaign
 class FakeCircuit:
     def __init__(self, marker="candidate"):
         self.marker = marker
-        self.num_qubits = 1811
+        self.num_qubits = 1811 if marker == "baseline" else 1827
         self.num_bits = 4485
 
     def operation_statistics(self):
@@ -40,7 +40,11 @@ class FakeKickMix:
 
 class FakeDecoder:
     PACKED_LEN = 143
-    X_BITS = 7
+    X_BITS = 23
+    EXCEPTION_SLOT_BITS = 7
+    MAX_EXCEPTION_SLOTS = 2
+    EXCEPTION_COUNT_BITS = 7
+    STORED_EXCEPTION_COUNT_BITS = 2
 
     @staticmethod
     def build_circuit(*, m, n, degree):
@@ -85,7 +89,7 @@ class FakeVerifier:
             "repetition_factor": 1.2,
             "toffoli_count": 1000.0 if circuit.marker == "baseline" else 800.0,
             "max_toffoli_count": 1000,
-            "num_qubits": 1811,
+            "num_qubits": 1811 if circuit.marker == "baseline" else 1827,
             "reaction_depth": 123,
             "num_ops": 456,
             "circuit_sha256": "a" * 64 if circuit.marker == "baseline" else "b" * 64,
@@ -148,6 +152,13 @@ def test_build_only_mode_writes_artifact_and_receipt_without_running_verifier(
     assert result["all_salts_passed"] is None
     assert result["verification_results"] == []
     assert result["candidate_artifact_sha256"]
+    assert result["layout"]["exception_register_bits"] == 23
+    assert result["layout"]["exception_slot_bits"] == 7
+    assert result["layout"]["max_exception_slots"] == 2
+    assert result["layout"]["exception_overflow_count_bits"] == 7
+    assert result["layout"]["stored_exception_count_bits"] == 2
+    assert result["layout"]["exception_slots_register_bits"] == 14
+    assert result["layout"]["exception_state_bits"] == 23
     assert output.is_file()
     assert receipt.is_file()
     assert verifier.calls == []
