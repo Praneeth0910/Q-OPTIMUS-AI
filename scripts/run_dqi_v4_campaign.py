@@ -299,18 +299,19 @@ def run_v4_campaign(
     }
 
     if authorize_official_verification:
-        baseline_path = (
-            root / "sample_submission" / "dqi.kmb"
-        ).resolve()
+        baseline_source = root / "sample_submission" / "dqi.kmb"
+        if baseline_source.is_symlink():
+            raise DqiV4CampaignError("official baseline circuit must not be a symlink")
+        baseline_path = baseline_source.resolve()
         try:
             baseline_path.relative_to(root)
         except ValueError as exc:
             raise DqiV4CampaignError(
                 "official baseline circuit escapes the selected asset root"
             ) from exc
-        if baseline_path.is_symlink() or not baseline_path.is_file():
+        if not baseline_path.is_file():
             raise FileNotFoundError(
-                f"official DQI baseline circuit is missing or is a symlink: {baseline_path}"
+                f"official DQI baseline circuit is missing: {baseline_path}"
             )
         baseline = km.Circuit.from_file(str(baseline_path), format="kmb")
         payload["baseline_artifact_sha256"] = _sha256(baseline_path)
@@ -340,7 +341,12 @@ def run_v4_campaign(
             for row in results
         )
 
-    _atomic_json(receipt.expanduser().resolve(), payload)
+    receipt_path = receipt.expanduser().resolve()
+    if receipt_path.exists():
+        raise FileExistsError(
+            f"refusing to overwrite existing DQI v4 receipt: {receipt_path}"
+        )
+    _atomic_json(receipt_path, payload)
     return payload
 
 
