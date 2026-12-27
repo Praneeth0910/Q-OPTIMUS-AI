@@ -100,3 +100,50 @@ def test_exception_slot_model_rejects_order_mismatch_and_invalid_state():
         two_phase.record_exception_event(
             (1, 2), two_phase.MAX_EXCEPTION_OVERFLOW, 2, 9
         )
+
+@pytest.mark.parametrize("weight", [20, 27, 35])
+def test_exception_bookkeeping_round_trips_real_phase1_events(weight):
+    """The slot model must match exception events produced by real phase-1 traces."""
+    for sample_index in range(32):
+        rng = np.random.default_rng(0xD4A0 + weight * 101 + sample_index)
+        syndromes, _, _, _ = gf.sample(rng, weight=weight)
+        _, _, _, _, records = two_phase.phase1(syndromes)
+        event_steps = tuple(
+            record["t"]
+            for record in records
+            if not record["swap"]
+            and record["delta"] <= 0
+            and record["c"] != 0
+        )
+
+        state = ((0, 0), 0, 0)
+        for step in event_steps:
+            state = two_phase.record_exception_event(*state, step)
+
+        expected_slots = tuple(step + 1 for step in event_steps[:2])
+        expected_slots = (expected_slots + (0, 0))[:2]
+        assert state == (
+            expected_slots,
+            max(0, len(event_steps) - two_phase.MAX_EXCEPTION_SLOTS),
+            min(len(event_steps), two_phase.MAX_EXCEPTION_SLOTS),
+        )
+
+        # Phase 2 traverses divsteps backwards, consuming only the stored pair.
+        for step in reversed(event_steps[: two_phase.MAX_EXCEPTION_SLOTS]):
+            state = two_phase.clear_stored_exception_event(*state, step)
+        assert state[0] == (0, 0)
+        assert state[1] == max(
+            0, len(event_steps) - two_phase.MAX_EXCEPTION_SLOTS
+        )
+        assert state[2] == 0
+
+        # Reverse phase 2 restores the pair in chronological order.
+        for step in event_steps[: two_phase.MAX_EXCEPTION_SLOTS]:
+            state = two_phase.record_stored_exception_event(*state, step)
+        assert state[0] == expected_slots
+        assert state[2] == min(len(event_steps), two_phase.MAX_EXCEPTION_SLOTS)
+
+        # Phase 1 reverse sees all event steps in descending order.
+        for step in reversed(event_steps):
+            state = two_phase.clear_exception_event(*state, step)
+        assert state == ((0, 0), 0, 0)
