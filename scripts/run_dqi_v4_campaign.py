@@ -104,11 +104,19 @@ def _load_local_runtime(official_root: Path):
         raise DqiV4CampaignError(
             "Imported DQI verifier is not from the selected local official asset root"
         )
+    expected_kickmix = (kickmix_root / "kickmix.so").resolve()
+    imported_kickmix = Path(km.__file__).resolve()
+    if imported_kickmix.parent != kickmix_root.resolve():
+        raise DqiV4CampaignError(
+            "Imported KickMix module is not from the selected local asset root"
+        )
     return km, verifier, {
         "verifier_path": str(verifier_path),
         "verifier_sha256": verifier_sha256,
         "kickmix_library": str(kickmix_root / "kickmix.so"),
         "kickmix_sha256": _sha256(kickmix_root / "kickmix.so"),
+        "kickmix_module_path": str(imported_kickmix),
+        "kickmix_module_sha256": _sha256(imported_kickmix),
     }
 
 
@@ -289,9 +297,15 @@ def run_v4_campaign(
         baseline_path = (
             root / "sample_submission" / "dqi.kmb"
         ).resolve()
-        if not baseline_path.is_file():
+        try:
+            baseline_path.relative_to(root)
+        except ValueError as exc:
+            raise DqiV4CampaignError(
+                "official baseline circuit escapes the selected asset root"
+            ) from exc
+        if baseline_path.is_symlink() or not baseline_path.is_file():
             raise FileNotFoundError(
-                f"official DQI baseline circuit is missing: {baseline_path}"
+                f"official DQI baseline circuit is missing or is a symlink: {baseline_path}"
             )
         baseline = km.Circuit.from_file(str(baseline_path), format="kmb")
         payload["baseline_artifact_sha256"] = _sha256(baseline_path)
@@ -316,7 +330,8 @@ def run_v4_campaign(
         )
         payload["verification_results"] = results
         payload["all_salts_passed"] = all(
-            row.get("dqi_v4", {}).get("status") == "PASS"
+            row.get("baseline", {}).get("status") == "PASS"
+            and row.get("dqi_v4", {}).get("status") == "PASS"
             for row in results
         )
 
