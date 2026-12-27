@@ -343,3 +343,33 @@ def test_safe_extract_rejects_symlink_zip_entries(tmp_path):
     with pytest.raises(workflow.BaselinePortfolioError, match="Unsafe ZIP member"):
         workflow._safe_extract_archive(archive, destination, ("payload.kmb",))
     assert not (tmp_path / "outside.kmb").exists()
+
+
+def test_package_round_trip_fails_if_official_dfthcsos_hash_changes(
+    tmp_path, monkeypatch
+):
+    official_root, repository_root = _fixtures(tmp_path, monkeypatch)
+    calls = 0
+
+    def changing_hash(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return "a" * 64 if calls == 1 else "b" * 64
+
+    monkeypatch.setattr(receipts, "_official_dfthcsos_submission_sha256", changing_hash)
+    output_dir = tmp_path / "changed-official-hash"
+    report = workflow.run_baseline_portfolio(
+        official_root=official_root,
+        output_dir=output_dir,
+        repository_root=repository_root,
+        authorize_official_verification=True,
+        use_wsl_runner=False,
+        adapter=FakeAdapter(),
+    )
+    assert report["status"] == "PACKAGE_REVERIFICATION_FAILED"
+    assert any("submission_sha256" in failure for failure in report["failures"])
+    dfth_row = next(
+        row for row in report["package_verifications"]
+        if row["benchmark_id"] == "DFTHCSOS"
+    )
+    assert dfth_row["official_submission_hash_status"] == "ERROR"
