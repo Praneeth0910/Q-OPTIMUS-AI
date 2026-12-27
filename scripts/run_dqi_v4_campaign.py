@@ -201,6 +201,7 @@ def run_v4_campaign(
     max_workers: int = 1,
     salts: Sequence[str] = ("",),
     runtime: tuple[Any, Any, Any] | None = None,
+    decoder_module: Any | None = None,
 ) -> dict[str, Any]:
     """Build the v4 candidate; optionally run baseline and candidate on paired shots."""
     if n != 70 or degree != 12:
@@ -232,9 +233,10 @@ def run_v4_campaign(
     else:
         km, verifier, runtime_hashes = runtime
 
-    from experiments.dqi_v4 import decoder
+    if decoder_module is None:
+        from experiments.dqi_v4 import decoder as decoder_module
 
-    candidate = decoder.build_circuit(m=m, n=n, degree=degree)
+    candidate = decoder_module.build_circuit(m=m, n=n, degree=degree)
     output_path = output.expanduser().resolve()
     if output_path.exists():
         raise FileExistsError(
@@ -264,11 +266,11 @@ def run_v4_campaign(
             "syndromes": n,
             "field_degree": degree,
             "codeword_positions": m,
-            "packed_polynomial_registers": decoder.PACKED_LEN,
+            "packed_polynomial_registers": int(decoder_module.PACKED_LEN),
             "stash_slots": n,
-            "exception_register_bits": decoder.X_BITS,
+            "exception_register_bits": int(decoder_module.X_BITS),
             "register_bounds": str(
-                Path(decoder.__file__).resolve().with_name("bounds_k20.json")
+                Path(decoder_module.__file__).resolve().with_name("bounds_k20.json")
             ),
         },
         "authorized_official_verification": authorize_official_verification,
