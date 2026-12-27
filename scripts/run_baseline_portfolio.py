@@ -304,17 +304,24 @@ def _safe_extract_archive(
             raise BaselinePortfolioError(
                 f"ZIP member mismatch: expected {sorted(expected_members)}, got {list(actual)}"
             )
-        for name in actual:
+        for info in archive.infolist():
+            name = info.filename
             posix = PurePosixPath(name)
             windows = PureWindowsPath(name)
+            file_mode = info.external_attr >> 16
             if (
-                posix.is_absolute()
+                not name
+                or "\\\\" in name
+                or posix.is_absolute()
                 or windows.is_absolute()
                 or windows.drive
                 or ".." in posix.parts
+                or ".." in windows.parts
                 or not posix.parts
+                or (file_mode & 0o170000) == 0o120000
+                or info.is_dir()
             ):
-                raise BaselinePortfolioError(f"Unsafe ZIP member path: {name}")
+                raise BaselinePortfolioError(f"Unsafe ZIP member path or type: {name}")
         archive.extractall(destination)
     return tuple(destination / name for name in actual)
 
