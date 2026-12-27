@@ -104,7 +104,6 @@ def _load_local_runtime(official_root: Path):
         raise DqiV4CampaignError(
             "Imported DQI verifier is not from the selected local official asset root"
         )
-    expected_kickmix = (kickmix_root / "kickmix.so").resolve()
     imported_kickmix = Path(km.__file__).resolve()
     if imported_kickmix.parent != kickmix_root.resolve():
         raise DqiV4CampaignError(
