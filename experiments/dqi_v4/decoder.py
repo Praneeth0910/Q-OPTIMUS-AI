@@ -43,8 +43,9 @@ PACKED_LEN = 143                # registers of the packed f/g array at the start
 EXCEPTION_SLOT_BITS = 7
 MAX_EXCEPTION_SLOTS = 2
 EXCEPTION_COUNT_BITS = 7
+STORED_EXCEPTION_COUNT_BITS = 2
 EXCEPTION_SLOTS_BITS = EXCEPTION_SLOT_BITS * MAX_EXCEPTION_SLOTS
-X_BITS = EXCEPTION_SLOTS_BITS + EXCEPTION_COUNT_BITS
+X_BITS = EXCEPTION_SLOTS_BITS + EXCEPTION_COUNT_BITS + STORED_EXCEPTION_COUNT_BITS
 BOUNDS = json.loads((Path(__file__).with_name('bounds_k20.json')).read_text())
 
 T_MAT, TINV_MAT = tower.basis_matrices()
@@ -262,84 +263,156 @@ class TwoPhaseDecoder:
             ]
         )
 
-    def _exception_count_eq(self, value):
-        """Return eq=(exception_count == value) and cleanup."""
+    def _stored_exception_count_register(self):
+        start = EXCEPTION_SLOTS_BITS + EXCEPTION_COUNT_BITS
+        return km.array(
+            [
+                self.X[start + index]
+                for index in range(STORED_EXCEPTION_COUNT_BITS)
+            ]
+        )
+
+    def _counter_eq(self, register, width, value):
+        """Return eq=(register == value) and a cleanup closure."""
         b = self.b
-        reg = self._exception_count_register()
         flips = km.array(
             [
-                reg[index]
-                for index in range(EXCEPTION_COUNT_BITS)
+                register[index]
+                for index in range(width)
                 if not (value >> index) & 1
             ]
         )
         b.x(flips)
-        b.x(reg)
-        zero_test = ZeroTest(b, reg)
+        b.x(register)
+        zero_test = ZeroTest(b, register)
         equal = zero_test.compute()
 
         def cleanup():
             zero_test.uncompute()
-            b.x(reg)
+            b.x(register)
             b.x(flips)
 
         return equal, cleanup
 
-    def _store_exception(self, ctrl, t):
-        """Store the first two indices and increment the full exception count."""
+    def _record_phase1_exception(self, ctrl, t):
+        """Record the first two indices, while counting every phase-1 event."""
         b = self.b
+        total = self._exception_count_register()
+        eq_zero, clean_zero = self._counter_eq(
+            total, EXCEPTION_COUNT_BITS, 0
+        )
+        eq_one, clean_one = self._counter_eq(
+            total, EXCEPTION_COUNT_BITS, 1
+        )
         selected = b.alloc_qubits(2)
-
-        count_zero, clean_zero = self._exception_count_eq(0)
-        b.init_and(ctrl, count_zero, selected[0])
-        clean_zero()
-        count_one, clean_one = self._exception_count_eq(1)
-        b.init_and(ctrl, count_one, selected[1])
-        clean_one()
-
+        b.init_and(ctrl, eq_zero, selected[0])
+        b.init_and(ctrl, eq_one, selected[1])
         self._write_x(selected[0], t, 0)
         self._write_x(selected[1], t, 1)
 
-        # Uncompute selector flags using the unchanged count register. The
-        # index slots may be modified, but count equality depends only on the
-        # separate counter register.
-        count_one, clean_one = self._exception_count_eq(1)
-        b.del_and(ctrl, count_one, selected[1])
-        clean_one()
-        count_zero, clean_zero = self._exception_count_eq(0)
-        b.del_and(ctrl, count_zero, selected[0])
-        clean_zero()
+        stored_any = b.alloc_qubits(1)[0]
+        b.cx(selected[0], stored_any)
+        b.cx(selected[1], stored_any)
+        stored_count = self._stored_exception_count_register()
+        b.iadd(1, target=stored_count, control=stored_any)
+        b.cx(selected[1], stored_any)
+        b.cx(selected[0], stored_any)
+        b.free(stored_any)
+
+        b.del_and(ctrl, eq_one, selected[1])
+        b.del_and(ctrl, eq_zero, selected[0])
         b.free(selected)
-
-        # Track every event, even when the first two index slots are full.
-        count_register = self._exception_count_register()
-        b.iadd(1, target=count_register, control=ctrl)
-
-    def _clear_exception(self, ctrl, t):
-        """Clear the latest stored index when count is one or two, then decrement."""
-        b = self.b
-        selected = b.alloc_qubits(2)
-
-        count_one, clean_one = self._exception_count_eq(1)
-        b.init_and(ctrl, count_one, selected[0])
         clean_one()
-        count_two, clean_two = self._exception_count_eq(2)
-        b.init_and(ctrl, count_two, selected[1])
-        clean_two()
+        clean_zero()
+        b.iadd(1, target=total, control=ctrl)
 
+    def _clear_phase1_exception(self, ctrl, t):
+        """Clear stored indices during phase-1 reverse; skip later overflow events."""
+        b = self.b
+        total = self._exception_count_register()
+        eq_one, clean_one = self._counter_eq(
+            total, EXCEPTION_COUNT_BITS, 1
+        )
+        eq_two, clean_two = self._counter_eq(
+            total, EXCEPTION_COUNT_BITS, 2
+        )
+        selected = b.alloc_qubits(2)
+        b.init_and(ctrl, eq_one, selected[0])
+        b.init_and(ctrl, eq_two, selected[1])
         self._write_x(selected[0], t, 0)
         self._write_x(selected[1], t, 1)
 
-        count_two, clean_two = self._exception_count_eq(2)
-        b.del_and(ctrl, count_two, selected[1])
-        clean_two()
-        count_one, clean_one = self._exception_count_eq(1)
-        b.del_and(ctrl, count_one, selected[0])
-        clean_one()
-        b.free(selected)
+        stored_any = b.alloc_qubits(1)[0]
+        b.cx(selected[0], stored_any)
+        b.cx(selected[1], stored_any)
+        stored_count = self._stored_exception_count_register()
+        b.isub(1, target=stored_count, control=stored_any)
+        b.cx(selected[1], stored_any)
+        b.cx(selected[0], stored_any)
+        b.free(stored_any)
 
-        count_register = self._exception_count_register()
-        b.isub(1, target=count_register, control=ctrl)
+        b.del_and(ctrl, eq_two, selected[1])
+        b.del_and(ctrl, eq_one, selected[0])
+        b.free(selected)
+        clean_two()
+        clean_one()
+        b.isub(1, target=total, control=ctrl)
+
+    def _consume_phase2_exception(self, ctrl, t):
+        """Consume one of the two stored indices during forward phase 2."""
+        b = self.b
+        stored_count = self._stored_exception_count_register()
+        eq_one, clean_one = self._counter_eq(
+            stored_count, STORED_EXCEPTION_COUNT_BITS, 1
+        )
+        eq_two, clean_two = self._counter_eq(
+            stored_count, STORED_EXCEPTION_COUNT_BITS, 2
+        )
+        selected = b.alloc_qubits(2)
+        b.init_and(ctrl, eq_one, selected[0])
+        b.init_and(ctrl, eq_two, selected[1])
+        self._write_x(selected[0], t, 0)
+        self._write_x(selected[1], t, 1)
+
+        b.del_and(ctrl, eq_two, selected[1])
+        b.del_and(ctrl, eq_one, selected[0])
+        b.free(selected)
+        clean_two()
+        clean_one()
+
+        b.isub(
+            1,
+            target=stored_count,
+            control=ctrl,
+        )
+        total = self._exception_count_register()
+        b.isub(1, target=total, control=ctrl)
+
+    def _restore_phase2_exception(self, ctrl, t):
+        """Restore stored indices during reverse phase 2 in ascending order."""
+        b = self.b
+        stored_count = self._stored_exception_count_register()
+        eq_zero, clean_zero = self._counter_eq(
+            stored_count, STORED_EXCEPTION_COUNT_BITS, 0
+        )
+        eq_one, clean_one = self._counter_eq(
+            stored_count, STORED_EXCEPTION_COUNT_BITS, 1
+        )
+        selected = b.alloc_qubits(2)
+        b.init_and(ctrl, eq_zero, selected[0])
+        b.init_and(ctrl, eq_one, selected[1])
+        self._write_x(selected[0], t, 0)
+        self._write_x(selected[1], t, 1)
+
+        b.del_and(ctrl, eq_one, selected[1])
+        b.del_and(ctrl, eq_zero, selected[0])
+        b.free(selected)
+        clean_one()
+        clean_zero()
+
+        b.iadd(1, target=stored_count, control=ctrl)
+        total = self._exception_count_register()
+        b.iadd(1, target=total, control=ctrl)
 
     def _exception_write(self, sign, gz, t, *, store):
         """Store or clear t+1 when this step is a non-swap with delta < 0 and g0 != 0."""
@@ -349,9 +422,9 @@ class TwoPhaseDecoder:
         b.init_and(sign, gz, exception)
         b.x(gz)
         if store:
-            self._store_exception(exception, t)
+            self._record_phase1_exception(exception, t)
         else:
-            self._clear_exception(exception, t)
+            self._clear_phase1_exception(exception, t)
         b.del_and(sign, gz, exception)
         b.x(gz)
         b.free(exception)
@@ -481,9 +554,9 @@ class TwoPhaseDecoder:
         b.init_and(u, sb, exception)
         b.x(sb)
         if restore:
-            self._store_exception(exception, t)
+            self._restore_phase2_exception(exception, t)
         else:
-            self._clear_exception(exception, t)
+            self._consume_phase2_exception(exception, t)
         b.del_and(u, sb, exception)
         b.x(sb)
         b.free((exception,))
@@ -599,6 +672,7 @@ class TwoPhaseDecoder:
         self.delta = b.alloc_qubits(DELTA_BITS)
         self.X = b.alloc_qubits(X_BITS)
         self.exception_count = self._exception_count_register()
+        self.stored_exception_count = self._stored_exception_count_register()
         b.x(self.delta[0])                                   # delta = 1
         f0 = b.alloc_qubits(DEG)
         b.x(f0[0])                                           # f = 1
