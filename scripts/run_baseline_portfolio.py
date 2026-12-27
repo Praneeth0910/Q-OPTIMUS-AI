@@ -400,6 +400,18 @@ def run_baseline_portfolio(
         report["official_root"] = str(preflight["official_root"])
         report["kickmix_library"] = str(preflight["kickmix_library"])
         report["kickmix_sha256"] = preflight["kickmix_sha256"]
+        report["historical_registry_reference_scores"] = {
+            item["benchmark_id"]: item["historical_reference_score"]
+            for item in preflight["benchmarks"]
+        }
+        report["registered_official_verifier_sha256"] = {
+            item["benchmark_id"]: item["verifier_sha256"]
+            for item in preflight["benchmarks"]
+        }
+        report["registered_reference_paths"] = {
+            item["benchmark_id"]: str(item["artifact"])
+            for item in preflight["benchmarks"]
+        }
         report["environment"] = {
             "python": sys.version.split()[0],
             "platform": sys.platform,
@@ -443,6 +455,7 @@ def run_baseline_portfolio(
             record["receipt_status"] = "NOT_ATTEMPTED"
             report["baseline_verifications"].append(record)
             expected_shots = definition.baseline.resource_metrics.get("verified_shots")
+            record["expected_full_verified_shots"] = expected_shots
             if (
                 isinstance(expected_shots, bool)
                 or not isinstance(expected_shots, int)
@@ -582,6 +595,7 @@ def run_baseline_portfolio(
                 expected_shots = definitions[task].baseline.resource_metrics.get(
                     "verified_shots"
                 )
+                record["expected_full_verified_shots"] = expected_shots
                 full_pass = (
                     isinstance(expected_shots, int)
                     and not isinstance(expected_shots, bool)
@@ -638,6 +652,8 @@ def run_baseline_portfolio(
         for task in ("INVSQRT", "DQI", "DFTHCSOS")
     }
     report["portfolio_score"] = portfolio_score
+    report["optimization_target"] = 38.315
+    report["optimization_target_met"] = False
     report["status"] = "BASELINE_ZIP_FULL_REVERIFICATION_PASS"
     report["score_interpretation"] = (
         "All three official sample references passed before and after ZIP packaging. "
