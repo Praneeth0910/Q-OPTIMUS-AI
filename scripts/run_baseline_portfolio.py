@@ -36,11 +36,8 @@ from submission.portfolio import (
     assemble_submission,
     load_candidate_manifest,
 )
-from submission.receipts import (
-    _json_stdout,
-    _official_dfthcsos_submission_sha256,
-    write_candidate_receipt,
-)
+from submission import receipts
+from submission.receipts import write_candidate_receipt
 
 COMPETITION_SLUG = "google-verifiable-quantum-circuit-compilation"
 DEFAULT_OFFICIAL_ROOT = REPOSITORY_ROOT / "data" / COMPETITION_SLUG
@@ -631,7 +628,7 @@ def run_baseline_portfolio(
 
                 if task == "DFTHCSOS":
                     try:
-                        official_payload = _json_stdout(result.stdout)
+                        official_payload = receipts._json_stdout(result.stdout)
                         expected_circuits = definitions[task].baseline.resource_metrics.get(
                             "number_of_angle_circuits"
                         )
@@ -648,7 +645,7 @@ def run_baseline_portfolio(
                                 "DFTHCSOS packaged run has the wrong ANGLE circuit count: "
                                 f"expected={expected_circuits}, reported={reported_circuits}"
                             )
-                        canonical_sha256 = _official_dfthcsos_submission_sha256(
+                        canonical_sha256 = receipts._official_dfthcsos_submission_sha256(
                             artifact,
                             official_root=preflight["official_root"],
                             use_wsl_runner=use_wsl_runner,
