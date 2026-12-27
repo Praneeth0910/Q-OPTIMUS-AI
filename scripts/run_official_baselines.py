@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Sequence
 
 from benchmarks.registry import list_benchmarks
@@ -28,23 +28,48 @@ COMPETITION_SLUG = "google-verifiable-quantum-circuit-compilation"
 DEFAULT_OFFICIAL_ROOT = REPOSITORY_ROOT / "data" / COMPETITION_SLUG
 
 
+def _absolute_path_without_symlinks(path: Path, *, label: str) -> Path:
+    """Normalize a path lexically and reject symlinks before resolving it."""
+    raw = Path(path).expanduser()
+    if ".." in raw.parts:
+        raise ValueError(f"{label} path must not contain parent traversal: {raw}")
+    absolute = Path(os.path.abspath(raw))
+    for component in (absolute, *absolute.parents):
+        if component.is_symlink():
+            raise ValueError(f"{label} path contains a symlink: {component}")
+    return absolute
+
+
 def artifact_sha256(path: Path) -> str:
-    """Hash a file or directory deterministically, including relative file names."""
-    path = Path(path).resolve()
+    """Hash an artifact with unambiguous file boundaries and no symlink following."""
+    path = _absolute_path_without_symlinks(path, label="Artifact")
     if not path.exists():
         raise FileNotFoundError(path)
+
     digest = hashlib.sha256()
-    files = [path] if path.is_file() else sorted(
-        item for item in path.rglob("*") if item.is_file()
-    )
+    if path.is_file():
+        files = [path]
+    elif path.is_dir():
+        files = []
+        for item in sorted(path.rglob("*"), key=lambda entry: entry.relative_to(path).as_posix()):
+            if item.is_symlink():
+                raise ValueError(f"Artifact contains a symlink: {item}")
+            if item.is_file():
+                files.append(item)
+            elif not item.is_dir():
+                raise ValueError(f"Artifact contains a non-regular entry: {item}")
+    else:
+        raise ValueError(f"Artifact must be a regular file or directory: {path}")
+
     if path.is_dir() and not files:
         raise ValueError(f"Artifact directory is empty: {path}")
+
     for item in files:
-        if item.is_symlink():
-            raise ValueError(f"Artifact contains a symlink: {item}")
         if path.is_dir():
-            digest.update(item.relative_to(path).as_posix().encode("utf-8"))
-            digest.update(bytes([0]))
+            relative = item.relative_to(path).as_posix().encode("utf-8")
+            digest.update(len(relative).to_bytes(8, "big"))
+            digest.update(relative)
+            digest.update(item.stat().st_size.to_bytes(8, "big"))
         with item.open("rb") as handle:
             for chunk in iter(lambda: handle.read(1024 * 1024), b""):
                 digest.update(chunk)
@@ -52,25 +77,57 @@ def artifact_sha256(path: Path) -> str:
 
 
 def _asset_relative_path(reference: str) -> Path:
-    prefix = Path("data") / COMPETITION_SLUG
-    try:
-        return Path(reference).relative_to(prefix)
-    except ValueError as exc:
+    """Accept only canonical repository-relative paths inside the competition bundle."""
+    if not isinstance(reference, str) or not reference or "\\" in reference:
+        raise ValueError("Reference path must be a non-empty POSIX-style relative path")
+    posix = PurePosixPath(reference)
+    windows = PureWindowsPath(reference)
+    if posix.is_absolute() or windows.is_absolute() or windows.drive:
+        raise ValueError(f"Reference path must be relative: {reference}")
+    if ".." in posix.parts:
+        raise ValueError(f"Reference path must not contain parent traversal: {reference}")
+
+    prefix = PurePosixPath("data") / COMPETITION_SLUG
+    if posix.parts[: len(prefix.parts)] != prefix.parts:
         raise ValueError(
             f"Reference path must be under data/{COMPETITION_SLUG}: {reference}"
-        ) from exc
+        )
+    remainder = posix.parts[len(prefix.parts):]
+    if not remainder:
+        raise ValueError("Reference path must identify an artifact inside the competition bundle")
+    return Path(*remainder)
+
+
+def _resolve_official_asset(
+    official_root: Path, relative_path: Path, *, label: str
+) -> Path:
+    """Resolve one asset under the official root without traversing symlinks."""
+    root = Path(official_root).expanduser().resolve()
+    relative = Path(relative_path)
+    windows = PureWindowsPath(str(relative))
+    if relative.is_absolute() or windows.is_absolute() or windows.drive or ".." in relative.parts:
+        raise ValueError(f"{label} escapes the official asset root: {relative}")
+
+    candidate = root
+    for part in relative.parts:
+        candidate = candidate / part
+        if candidate.is_symlink():
+            raise ValueError(f"{label} contains a symlink: {candidate}")
+    resolved = candidate.resolve()
+    try:
+        resolved.relative_to(root)
+    except ValueError as exc:
+        raise ValueError(f"{label} escapes the official asset root: {resolved}") from exc
+    return resolved
 
 
 def _verifier_path(verifier_path: str, official_root: Path) -> Path:
     relative = Path(verifier_path)
     if relative.parts and relative.parts[0] == "official":
         relative = Path(*relative.parts[1:])
-    verifier = (official_root / relative).resolve()
-    try:
-        verifier.relative_to(official_root.resolve())
-    except ValueError as exc:
-        raise ValueError(f"Verifier escapes official asset root: {verifier}") from exc
-    return verifier
+    return _resolve_official_asset(
+        official_root, relative, label="Official verifier path"
+    )
 
 
 def _git_revision(root: Path) -> str | None:
@@ -106,8 +163,14 @@ def run_baseline_audit(
     output_path: Path | None = None,
     use_wsl_runner: bool | None = None,
     adapter: VerifierAdapter | None = None,
+    authorized: bool = False,
 ) -> dict[str, Any]:
     """Verify each configured reference and optionally persist one receipt."""
+    if authorized is not True:
+        raise PermissionError(
+            "Official baseline execution requires authorized=True; "
+            "the CLI supplies this only after --authorize-official-verification."
+        )
     official_root = Path(official_root).expanduser().resolve()
     if not official_root.is_dir():
         raise FileNotFoundError(
@@ -130,9 +193,11 @@ def run_baseline_audit(
 
     for benchmark in list_benchmarks():
         baseline = benchmark.baseline
-        reference = (official_root / _asset_relative_path(
-            baseline.reference_artifact
-        )).resolve()
+        reference = _resolve_official_asset(
+            official_root,
+            _asset_relative_path(baseline.reference_artifact),
+            label=f"{benchmark.benchmark_id} reference artifact",
+        )
         verifier = _verifier_path(benchmark.verifier_path, official_root)
         if not reference.exists():
             raise FileNotFoundError(
@@ -203,7 +268,7 @@ def run_baseline_audit(
         "kickmix_sha256": kickmix_sha256,
         "python_version": sys.version.split()[0],
         "platform": sys.platform,
-        "authorization": "explicit CLI flag supplied",
+        "authorization": "explicit authorization supplied to the CLI or API",
         "all_passed": all(
             item["status"] == VerificationStatus.PASS.value
             and item["official_run"] is True
@@ -245,6 +310,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             official_root=args.official_root,
             output_path=output,
             use_wsl_runner=use_wsl,
+            authorized=True,
         )
     except (OSError, ValueError, RuntimeError, KeyError) as exc:
         print(f"BASELINE AUDIT ERROR: {exc}", file=sys.stderr)
