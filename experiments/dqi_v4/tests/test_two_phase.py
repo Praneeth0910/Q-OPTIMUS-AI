@@ -34,9 +34,6 @@ def test_full_circuit_on_verifier_shots():
 
 @pytest.mark.parametrize("weight", [0, 1, 2, 7, 19, 20, 27, 35])
 def test_model_decodes_every_supported_error_weight(weight):
-    from evaluation.dqi_sampling import optimal_dqi_weight_probabilities
-
-    del optimal_dqi_weight_probabilities  # fixed-weight fixtures do not need the distribution
     rng = np.random.default_rng(0xD412 + weight)
     syndromes, _, positions, values = gf.sample(rng, weight=weight)
     _, _, stash, swaps, _ = two_phase.phase1(syndromes)
