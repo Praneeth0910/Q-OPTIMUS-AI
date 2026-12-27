@@ -43,8 +43,9 @@ summary reports 5–11 failures and an average improvement around 6.31×.
 
 Those are the upstream author's published results. They have **not** been
 replicated by this repository, and they are not asserted as our candidate's
-resources or score. The original k_min=20 layout excludes low-error shots and one stored index
-cannot represent multiple exceptional steps. This branch stores the first
+resources or score. The original k_min=20 layout excludes low-error shots,
+and one stored index cannot represent multiple exceptional steps. This
+branch stores the first
 two exceptional indices, and tracks later exceptional events in a separate
 overflow counter. Phase 2 only replays the two indexed events; phase 1 reverse
 clears later overflow events before clearing those two slots. Register
