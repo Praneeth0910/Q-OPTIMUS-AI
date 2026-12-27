@@ -242,6 +242,23 @@ def write_candidate_receipt(
         payload = _json_stdout(result.stdout)
         if str(payload.get("status", "")).upper() != "PASS":
             raise CandidateReceiptError("DFTHCSOS stdout does not contain an official PASS")
+        reported_score = payload.get("score")
+        reported_shots = payload.get("verified_shots")
+        if (
+            isinstance(reported_score, bool)
+            or not isinstance(reported_score, (int, float))
+            or not math.isfinite(float(reported_score))
+            or not math.isclose(
+                float(reported_score), float(result.official_score), rel_tol=1e-12, abs_tol=0.0
+            )
+        ):
+            raise CandidateReceiptError(
+                "DFTHCSOS stdout score disagrees with the normalized verifier result"
+            )
+        if reported_shots != result.verified_shots:
+            raise CandidateReceiptError(
+                "DFTHCSOS stdout shot count disagrees with the normalized verifier result"
+            )
         raw_resources = payload.get("resources")
         if not isinstance(raw_resources, dict):
             raise CandidateReceiptError("DFTHCSOS verifier output has no resource breakdown")
