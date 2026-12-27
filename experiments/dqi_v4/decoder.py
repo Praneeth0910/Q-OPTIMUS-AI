@@ -34,14 +34,19 @@ from . import _paths  # noqa: F401  (local competition asset paths)
 import kickmix as km
 
 from . import tower
-from .exception_slots import EXCEPTION_SLOT_BITS, MAX_EXCEPTION_SLOTS
+from .exception_slots import (
+    EXCEPTION_COUNT_BITS,
+    EXCEPTION_SLOT_BITS,
+    MAX_EXCEPTION_SLOTS,
+)
 from .gf4_mul import terms_mul4096_gf4
 
 N_SYN = 70
 DEG = 12
 DELTA_BITS = 7
 PACKED_LEN = 143                # registers of the packed f/g array at the start of phase 1
-X_BITS = EXCEPTION_SLOT_BITS * MAX_EXCEPTION_SLOTS
+EXCEPTION_SLOTS_BITS = EXCEPTION_SLOT_BITS * MAX_EXCEPTION_SLOTS
+X_BITS = EXCEPTION_SLOTS_BITS + EXCEPTION_COUNT_BITS
 BOUNDS = json.loads((Path(__file__).with_name('bounds_k20.json')).read_text())
 
 T_MAT, TINV_MAT = tower.basis_matrices()
@@ -253,59 +258,76 @@ class TwoPhaseDecoder:
             if ((t + 1) >> index) & 1:
                 self.b.cx(ctrl, reg[index])
 
-    def _store_exception(self, ctrl, t):
-        """Store t+1 in the first empty slot, leaving later slots untouched."""
+    def _exception_count_register(self):
+        return km.array(
+            [
+                self.X[EXCEPTION_SLOTS_BITS + index]
+                for index in range(EXCEPTION_COUNT_BITS)
+            ]
+        )
+
+    def _exception_count_eq(self, value):
+        """Return eq=(exception_count == value) and cleanup."""
         b = self.b
-        empty_tests = [
-            ZeroTest(b, self._x_slot(slot))
-            for slot in range(MAX_EXCEPTION_SLOTS)
-        ]
-        empty_flags = [test.compute() for test in empty_tests]
-        write_flags = b.alloc_qubits(MAX_EXCEPTION_SLOTS)
-        temporaries = b.alloc_qubits(MAX_EXCEPTION_SLOTS - 1)
+        reg = self._exception_count_register()
+        flips = km.array(
+            [
+                reg[index]
+                for index in range(EXCEPTION_COUNT_BITS)
+                if not (value >> index) & 1
+            ]
+        )
+        b.x(flips)
+        b.x(reg)
+        zero_test = ZeroTest(b, reg)
+        equal = zero_test.compute()
 
-        # Slot zero receives the event exactly when it is empty.
-        b.init_and(ctrl, empty_flags[0], write_flags[0])
+        def cleanup():
+            zero_test.uncompute()
+            b.x(reg)
+            b.x(flips)
 
-        # Slot one is used only when slot zero was already occupied and slot
-        # one is empty. Compute all selection flags before modifying X.
-        previous_nonempty = None
-        for slot in range(1, MAX_EXCEPTION_SLOTS):
-            previous_empty = empty_flags[slot - 1]
-            temporary = temporaries[slot - 1]
-            b.x(previous_empty)
-            b.init_and(ctrl, previous_empty, temporary)
-            b.x(previous_empty)
-            b.init_and(temporary, empty_flags[slot], write_flags[slot])
-            previous_nonempty = (previous_empty, temporary)
+        return equal, cleanup
 
-        for slot in range(MAX_EXCEPTION_SLOTS):
-            self._write_x(write_flags[slot], t, slot)
-
-        # Reverse the one-hot selection computation.
-        for slot in reversed(range(1, MAX_EXCEPTION_SLOTS)):
-            previous_empty, temporary = previous_nonempty
-            b.del_and(temporary, empty_flags[slot], write_flags[slot])
-            b.x(previous_empty)
-            b.del_and(ctrl, previous_empty, temporary)
-            b.x(previous_empty)
-        b.del_and(ctrl, empty_flags[0], write_flags[0])
-        b.free(temporaries)
-        b.free(write_flags)
-        for test in reversed(empty_tests):
-            test.uncompute()
+    def _store_exception(self, ctrl, t):
+        """Store the first two indices and increment the full exception count."""
+        b = self.b
+        count_zero, clean_zero = self._exception_count_eq(0)
+        count_one, clean_one = self._exception_count_eq(1)
+        selected = b.alloc_qubits(2)
+        b.init_and(ctrl, count_zero, selected[0])
+        b.init_and(ctrl, count_one, selected[1])
+        self._write_x(selected[0], t, 0)
+        self._write_x(selected[1], t, 1)
+        b.del_and(ctrl, count_one, selected[1])
+        b.del_and(ctrl, count_zero, selected[0])
+        b.free(selected)
+        clean_one()
+        clean_zero()
+        # The 7-bit counter tracks all exceptional steps, even after the two
+        # stored indices are full. This makes the counter itself reversible
+        # for any of the 70 scheduled steps; only the first two indices drive
+        # the optimized swap correction.
+        count_register = self._exception_count_register()
+        b.iadd(1, target=count_register, control=ctrl)
 
     def _clear_exception(self, ctrl, t):
-        """Clear t+1 from whichever slot currently contains that step index."""
+        """Clear the latest stored index when count is one or two, then decrement."""
         b = self.b
-        for slot in range(MAX_EXCEPTION_SLOTS):
-            equal, cleanup = self._x_slot_eq(t, slot)
-            selected = b.alloc_qubits(1)[0]
-            b.init_and(ctrl, equal, selected)
-            self._write_x(selected, t, slot)
-            b.del_and(ctrl, equal, selected)
-            b.free(selected)
-            cleanup()
+        count_one, clean_one = self._exception_count_eq(1)
+        count_two, clean_two = self._exception_count_eq(2)
+        selected = b.alloc_qubits(2)
+        b.init_and(ctrl, count_one, selected[0])
+        b.init_and(ctrl, count_two, selected[1])
+        self._write_x(selected[0], t, 0)
+        self._write_x(selected[1], t, 1)
+        b.del_and(ctrl, count_two, selected[1])
+        b.del_and(ctrl, count_one, selected[0])
+        b.free(selected)
+        clean_two()
+        clean_one()
+        count_register = self._exception_count_register()
+        b.isub(1, target=count_register, control=ctrl)
 
     def _exception_write(self, sign, gz, t, *, store):
         """Store or clear t+1 when this step is a non-swap with delta < 0 and g0 != 0."""
@@ -564,6 +586,7 @@ class TwoPhaseDecoder:
         self.scratch = b.alloc_qubits(1)[0]
         self.delta = b.alloc_qubits(DELTA_BITS)
         self.X = b.alloc_qubits(X_BITS)
+        self.exception_count = self._exception_count_register()
         b.x(self.delta[0])                                   # delta = 1
         f0 = b.alloc_qubits(DEG)
         b.x(f0[0])                                           # f = 1
