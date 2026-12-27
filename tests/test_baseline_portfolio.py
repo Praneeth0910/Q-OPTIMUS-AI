@@ -1,0 +1,253 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from evaluation.verifier_adapter import VerificationResult, VerificationStatus
+from scripts import run_baseline_portfolio as workflow
+from submission import receipts
+from submission.portfolio import _artifact_hash
+
+
+class FakeAdapter:
+    def __init__(self, *, fail_stage=None, fail_task=None):
+        self.calls = []
+        self.fail_stage = fail_stage
+        self.fail_task = fail_task
+
+    def run(self, request):
+        task = request.benchmark_id
+        stage = "baseline" if request.candidate_id.startswith("baseline-reference") else "package"
+        self.calls.append((stage, task, Path(request.candidate_artifact)))
+        score = {"INVSQRT": 10.0, "DQI": 20.0, "DFTHCSOS": 30.0}[task]
+        shots = {"INVSQRT": 100, "DQI": 200, "DFTHCSOS": 300}[task]
+        fail = self.fail_stage == stage and self.fail_task == task
+        status = VerificationStatus.FAIL if fail else VerificationStatus.PASS
+        payload = {
+            "status": "PASS" if not fail else "FAIL",
+            "score": score,
+            "verified_shots": shots,
+            "num_circuits": 1,
+            "resources": {"angles_qubits": 64},
+            "metrics": {"error_1": 0.001, "error_2": 0.002},
+        }
+        return VerificationResult(
+            benchmark_id=task,
+            candidate_id=request.candidate_id,
+            status=status,
+            official_score=score,
+            verified_shots=shots,
+            resource_metrics={"fixture": True},
+            circuit_sha256=_artifact_hash(Path(request.candidate_artifact)),
+            verifier_exit_code=0 if not fail else 1,
+            verification_parameters={"fixture_shots": shots},
+            runtime_seconds=1.0,
+            peak_memory_kb=128,
+            stdout=json.dumps(payload),
+            stderr="fixture stderr",
+            error=None if not fail else "fixture verifier failure",
+            official_run=True,
+            command=("fake-official-verifier", task),
+        )
+
+
+def _fixtures(tmp_path, monkeypatch):
+    official_root = tmp_path / "official"
+    kickmix = official_root / "kickmix"
+    kickmix.mkdir(parents=True)
+    (kickmix / "kickmix.so").write_bytes(b"fake-kickmix-runtime")
+
+    definitions = {}
+    samples = official_root / "sample_submission"
+    samples.mkdir()
+    for task, filename in (("INVSQRT", "invsqrt.kmb"), ("DQI", "dqi.kmb")):
+        artifact = samples / filename
+        artifact.write_bytes(f"{task}-baseline-circuit".encode())
+        verifier = official_root / "verifiers" / task.lower() / "verify.py"
+        verifier.parent.mkdir(parents=True, exist_ok=True)
+        verifier.write_text(f"# {task} verifier fixture\n", encoding="utf-8")
+        definitions[task] = SimpleNamespace(
+            benchmark_id=task,
+            verifier_path=f"official/verifiers/{task.lower()}/verify.py",
+            baseline=SimpleNamespace(
+                reference_artifact=(
+                    f"data/{workflow.COMPETITION_SLUG}/sample_submission/{filename}"
+                ),
+                reference_sha256=hashlib.sha256(artifact.read_bytes()).hexdigest(),
+                official_score=score if (score := {"INVSQRT": 10.0, "DQI": 20.0}[task]) else 1.0,
+            ),
+        )
+
+    dfth = samples / "dfthcsos"
+    dfth.mkdir()
+    (dfth / "angle_k_0.kmb").write_bytes(b"angle-zero")
+    np.savez(
+        dfth / "submission.npz",
+        U=np.zeros((1, 1, 76)),
+        W=np.ones((1, 1, 1)),
+        H2_I=np.ones((1, 1)),
+        H1_I=np.array(0.0),
+        Hsym_lower=np.zeros(2926),
+        tree_edges=np.column_stack((np.arange(75), np.arange(1, 76))),
+    )
+    verifier = official_root / "verifiers" / "dfthcsos" / "verify.py"
+    verifier.parent.mkdir(parents=True, exist_ok=True)
+    verifier.write_text("# DFTHCSOS verifier fixture\n", encoding="utf-8")
+    definitions["DFTHCSOS"] = SimpleNamespace(
+        benchmark_id="DFTHCSOS",
+        verifier_path="official/verifiers/dfthcsos/verify.py",
+        baseline=SimpleNamespace(
+            reference_artifact=(
+                f"data/{workflow.COMPETITION_SLUG}/sample_submission/dfthcsos"
+            ),
+            reference_sha256="not-applicable-directory-reference",
+            official_score=30.0,
+        ),
+    )
+
+    monkeypatch.setattr(workflow, "list_benchmarks", lambda: tuple(definitions.values()))
+    monkeypatch.setattr(
+        receipts,
+        "get_benchmark",
+        lambda task: definitions[task.upper()],
+    )
+
+    class FakeCircuit:
+        @staticmethod
+        def from_file(path, *, format):
+            assert Path(path).suffix[1:] == format
+            return SimpleNamespace(num_qubits=64)
+
+    monkeypatch.setitem(sys.modules, "kickmix", SimpleNamespace(Circuit=FakeCircuit))
+    repository_root = tmp_path / "repo"
+    (repository_root / "benchmarks").mkdir(parents=True)
+    return official_root, repository_root
+
+
+def test_baseline_portfolio_verifies_repackages_and_reverifies_all_tasks(
+    tmp_path, monkeypatch
+):
+    official_root, repository_root = _fixtures(tmp_path, monkeypatch)
+    adapter = FakeAdapter()
+    output_dir = tmp_path / "run"
+
+    report = workflow.run_baseline_portfolio(
+        official_root=official_root,
+        output_dir=output_dir,
+        repository_root=repository_root,
+        authorize_official_verification=True,
+        use_wsl_runner=False,
+        adapter=adapter,
+    )
+
+    assert report["status"] == "BASELINE_ZIP_FULL_REVERIFICATION_PASS"
+    assert report["portfolio_score"] == pytest.approx(1.0)
+    assert len(report["baseline_verifications"]) == 3
+    assert len(report["package_verifications"]) == 3
+    assert [task for _, task, _ in adapter.calls] == [
+        "INVSQRT", "DQI", "DFTHCSOS", "INVSQRT", "DQI", "DFTHCSOS"
+    ]
+    archive = output_dir / "submission.zip"
+    assert archive.is_file()
+    assert json.loads(
+        (output_dir / "baseline-portfolio-report.json").read_text(encoding="utf-8")
+    )["status"] == "BASELINE_ZIP_FULL_REVERIFICATION_PASS"
+    for task in ("invsqrt", "dqi", "dfthcsos"):
+        receipt = output_dir / "receipts" / f"{task}.json"
+        assert receipt.is_file()
+        assert Path(str(receipt) + ".stdout.log").is_file()
+        assert Path(str(receipt) + ".stderr.log").is_file()
+
+
+def test_baseline_portfolio_requires_explicit_authorization(tmp_path):
+    with pytest.raises(PermissionError, match="requires authorize_official_verification"):
+        workflow.run_baseline_portfolio(
+            official_root=tmp_path / "official",
+            output_dir=tmp_path / "not-created",
+            repository_root=tmp_path,
+            authorize_official_verification=False,
+        )
+    assert not (tmp_path / "not-created").exists()
+
+
+def test_missing_assets_write_not_ready_report_without_running_verifiers(tmp_path):
+    adapter = FakeAdapter()
+    output_dir = tmp_path / "not-ready"
+    report = workflow.run_baseline_portfolio(
+        official_root=tmp_path / "missing-official",
+        output_dir=output_dir,
+        repository_root=tmp_path,
+        authorize_official_verification=True,
+        use_wsl_runner=False,
+        adapter=adapter,
+    )
+    assert report["status"] == "NOT_READY"
+    assert "competition assets" in report["error"].lower()
+    assert adapter.calls == []
+    assert (output_dir / "baseline-portfolio-report.json").is_file()
+    assert not (output_dir / "submission.zip").exists()
+
+
+def test_failed_reference_verification_prevents_zip_assembly(tmp_path, monkeypatch):
+    official_root, repository_root = _fixtures(tmp_path, monkeypatch)
+    adapter = FakeAdapter(fail_stage="baseline", fail_task="DQI")
+    output_dir = tmp_path / "failed-baseline"
+    report = workflow.run_baseline_portfolio(
+        official_root=official_root,
+        output_dir=output_dir,
+        repository_root=repository_root,
+        authorize_official_verification=True,
+        use_wsl_runner=False,
+        adapter=adapter,
+    )
+    assert report["status"] == "BASELINE_VERIFICATION_FAILED"
+    assert not (output_dir / "submission.zip").exists()
+
+
+def test_failed_packaged_reverification_prevents_final_pass(tmp_path, monkeypatch):
+    official_root, repository_root = _fixtures(tmp_path, monkeypatch)
+
+    class FailOnlyPackagedDqi(FakeAdapter):
+        def run(self, request):
+            task = request.benchmark_id
+            stage = "baseline" if request.candidate_id.startswith("baseline-reference") else "package"
+            if stage == "package" and task == "DQI":
+                return super().run(
+                    SimpleNamespace(
+                        benchmark_id=task,
+                        candidate_id="package-failed-dqi",
+                        candidate_artifact=request.candidate_artifact,
+                    )
+                ) if False else self._failed(request)
+            return super().run(request)
+
+        def _failed(self, request):
+            result = super().run(request)
+            return VerificationResult(
+                **{
+                    **result.__dict__,
+                    "status": VerificationStatus.FAIL,
+                    "verifier_exit_code": 1,
+                    "error": "packaged DQI verifier failure",
+                }
+            )
+
+    adapter = FailOnlyPackagedDqi()
+    output_dir = tmp_path / "failed-package"
+    report = workflow.run_baseline_portfolio(
+        official_root=official_root,
+        output_dir=output_dir,
+        repository_root=repository_root,
+        authorize_official_verification=True,
+        use_wsl_runner=False,
+        adapter=adapter,
+    )
+    assert report["status"] == "PACKAGE_REVERIFICATION_FAILED"
+    assert (output_dir / "submission.zip").is_file()
+    assert report["failures"]
