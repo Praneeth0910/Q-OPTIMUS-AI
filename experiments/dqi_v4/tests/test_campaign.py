@@ -40,7 +40,9 @@ class FakeKickMix:
 
 class FakeDecoder:
     PACKED_LEN = 143
-    X_BITS = 7
+    X_BITS = 14
+    EXCEPTION_SLOT_BITS = 7
+    MAX_EXCEPTION_SLOTS = 2
 
     @staticmethod
     def build_circuit(*, m, n, degree):
