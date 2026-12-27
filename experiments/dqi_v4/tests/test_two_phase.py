@@ -46,38 +46,45 @@ def test_model_decodes_every_supported_error_weight(weight):
 
 
 
-def test_overflow_then_stored_events_reverse_cleanly_through_both_phases():
+
+def test_overflow_count_is_untouched_during_phase2_slot_replay():
     state = ((0, 0), 0, 0)
     events = (3, 11, 28, 66)
-
-    # Phase 1 forward: first two event indices are stored, later ones counted.
     for step in events:
         state = two_phase.record_exception_event(*state, step)
     assert state == ((4, 12), 2, 2)
 
-    # Phase 2 forward traverses descending step order: overflow first, then
-    # the two stored slots.
-    for step in reversed(events):
-        state = two_phase.clear_exception_event(*state, step)
-    assert state == ((0, 0), 0, 0)
+    # The two indexed events are the first two chronologically. Phase 2
+    # encounters them last while traversing downwards.
+    state = two_phase.clear_stored_exception_event(*state, 11)
+    state = two_phase.clear_stored_exception_event(*state, 3)
+    assert state == ((0, 0), 2, 0)
 
-    # Phase 2 reverse restores in ascending order.
-    for step in events:
-        state = two_phase.record_exception_event(*state, step)
+    # Reverse phase 2 restores only the indexed pair; overflow is unchanged.
+    state = two_phase.record_stored_exception_event(*state, 3)
+    state = two_phase.record_stored_exception_event(*state, 11)
     assert state == ((4, 12), 2, 2)
 
-    # Phase 1 reverse clears in descending order.
+    # Phase 1 reverse handles later overflow events first, then stored slots.
     for step in reversed(events):
         state = two_phase.clear_exception_event(*state, step)
     assert state == ((0, 0), 0, 0)
 
 
-def test_exception_overflow_counter_covers_the_full_70_step_schedule():
+def test_exception_overflow_counter_covers_all_seventy_steps_without_wrapping():
     state = ((0, 0), 0, 0)
     events = tuple(range(two_phase.N))
     for step in events:
         state = two_phase.record_exception_event(*state, step)
     assert state == ((1, 2), two_phase.MAX_EXCEPTION_OVERFLOW, 2)
+
+    state = two_phase.clear_stored_exception_event(*state, 1)
+    state = two_phase.clear_stored_exception_event(*state, 0)
+    assert state == ((0, 0), two_phase.MAX_EXCEPTION_OVERFLOW, 0)
+    state = two_phase.record_stored_exception_event(*state, 0)
+    state = two_phase.record_stored_exception_event(*state, 1)
+    assert state == ((1, 2), two_phase.MAX_EXCEPTION_OVERFLOW, 2)
+
     for step in reversed(events):
         state = two_phase.clear_exception_event(*state, step)
     assert state == ((0, 0), 0, 0)
@@ -85,7 +92,7 @@ def test_exception_overflow_counter_covers_the_full_70_step_schedule():
 
 def test_exception_slot_model_rejects_order_mismatch_and_invalid_state():
     with pytest.raises(ValueError, match="reverse order"):
-        two_phase.clear_exception_event((4, 12), 0, 2, 3)
+        two_phase.clear_stored_exception_event((4, 12), 0, 2, 3)
     with pytest.raises(ValueError, match="stored_count does not match"):
         two_phase.record_exception_event((4, 0), 0, 0, 9)
     with pytest.raises(OverflowError, match="capacity exceeded"):
