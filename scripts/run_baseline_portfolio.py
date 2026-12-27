@@ -22,6 +22,12 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Mapping
 
+# Direct execution as python scripts/run_baseline_portfolio.py places the
+# scripts/ directory, not the repository root, at sys.path[0].
+_REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPOSITORY_ROOT))
+
 from benchmarks.registry import list_benchmarks
 from scripts.fetch_competition_assets import MANIFEST_NAME, REQUIRED_ASSETS
 from evaluation.dqi_lock import dqi_exclusive_lock
