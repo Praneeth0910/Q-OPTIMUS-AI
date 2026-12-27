@@ -11,6 +11,7 @@ import pytest
 
 from evaluation.verifier_adapter import VerificationResult, VerificationStatus
 from submission.portfolio import CandidateManifest, _artifact_hash
+from submission import receipts
 from submission.receipts import CandidateReceiptError, write_candidate_receipt
 
 
@@ -259,3 +260,36 @@ def test_dfthcsos_receipt_rejects_disagreement_with_official_resource_summary(
             output_path=tmp_path / "receipt.json",
             full_run=True,
         )
+
+
+def test_dfthcsos_width_measurement_uses_configured_wsl_kickmix(
+    tmp_path, monkeypatch
+):
+    artifact = tmp_path / "dfthcsos"
+    artifact.mkdir()
+    (artifact / "angle_k_0.kmb").write_bytes(b"angle")
+    monkeypatch.setattr(
+        receipts,
+        "_resolve_wsl_python",
+        lambda: "/home/test/.venv-kickmix/bin/python",
+    )
+    monkeypatch.setattr(receipts, "_to_wsl_path", lambda path: str(path))
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        captured["kwargs"] = kwargs
+        return receipts.subprocess.CompletedProcess(
+            command, 0, stdout="[64]\\n", stderr=""
+        )
+
+    monkeypatch.setattr(receipts.subprocess, "run", fake_run)
+    widths = receipts._measure_dfthcsos_angle_qubits(
+        artifact,
+        official_root=tmp_path / "official",
+        use_wsl_runner=True,
+    )
+    assert widths == (64,)
+    assert captured["command"][0:3] == ["wsl.exe", "-e", "env"]
+    assert "/home/test/.venv-kickmix/bin/python" in captured["command"]
+    assert captured["kwargs"]["timeout"] == 180
