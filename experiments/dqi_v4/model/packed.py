@@ -25,8 +25,8 @@ PACKED_LEN = 143
 
 
 def check(seed):
-    from dqi import verify_submission_dqi as V
-    probs = V.optimal_dqi_weights(4095, 35, 12, 2016) ** 2
+    from evaluation.dqi_sampling import optimal_dqi_weight_probabilities
+    probs = optimal_dqi_weight_probabilities()
     rng = np.random.default_rng(seed)
     S, _, pos, _ = gf.sample(rng, probs=probs)
     _, _, stash_ref, swaps_ref, rec = phase1(S)
