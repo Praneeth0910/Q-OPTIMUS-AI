@@ -10,11 +10,18 @@ The packager checks:
 - the candidate artifact's actual SHA-256 against its receipt;
 - scalar artifact formats (`.kmb` or `.kmx`);
 - DFTHCSOS ANGLE circuit numbering from zero with no gaps and no duplicate index across formats;
-- non-empty, numeric, finite `submission.npz` arrays `U`, `W`, `H2_I`, `H1_I`, `Hsym_lower`, and `tree_edges`;
-- verifier-reported qubit width for every ANGLE circuit (must be 1–128);
+- the official DFTHCSOS factorization contract in `submission.npz`:
+  - `U`: real, finite, non-object array with shape `(R, B, 76)`;
+  - `W`: real, finite, non-object array with shape `(R, B, C)`, sharing `(R, B)) with `U`;
+  - `H2_I`: real, finite array with shape `(R, C)`;
+  - `H1_I`: exactly one real, finite scalar value;
+  - `Hsym_lower`: real, finite array with shape `(2926,)`;
+  - `tree_edges`: integer array with shape `(75, 2)`;
+  - duplicate ZIP entries and object/complex arrays are rejected. `H1_I` and `Hsym_lower` remain present for the six-array file contract even though the official verifier replaces those shifts with its pinned baseline values;
+- one measured integer qubit width for every ANGLE circuit (must be 1–128);
 - final ZIP CRC and exact member list.
 
-It streams circuit bytes so large DQI circuits do not need to be read fully into memory. It does not recompress circuits, fixes ZIP member timestamps, avoids overwriting existing output by default, and writes a sidecar manifest containing hashes and candidate provenance.
+It streams circuit bytes so large DQI circuits do not need to be read fully into memory. It does not recompress circuits, fixes ZIP member timestamps, avoids overwriting existing output by default, and atomically writes a sidecar manifest containing hashes and candidate provenance. Reference costs are validated before creating output directories or staging a ZIP; output and sidecar paths reject symlink components.
 
 **Important limitation:** JSON receipt metadata is provenance, not a cryptographic signature. The packager validates that declaration and the artifact bytes, but does not independently prove the verifier was official. Only the trusted experiment pipeline should produce receipts after running the official verifier. The packager itself never converts structural validity into a verifier PASS.
 

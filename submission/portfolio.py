@@ -162,9 +162,40 @@ class PortfolioBuildResult:
     report_path: Path
 
 
+def _reject_symlink_components(path: Path, *, label: str) -> Path:
+    """Return an absolute lexical path, rejecting traversal and symlink components."""
+    raw = Path(path).expanduser()
+    if ".." in raw.parts:
+        raise PortfolioBuildError(f"{label} path must not contain parent traversal: {raw}")
+    absolute = Path(os.path.abspath(raw))
+    for component in (absolute, *absolute.parents):
+        if component.is_symlink():
+            raise PortfolioBuildError(f"{label} path contains a symlink: {component}")
+    return absolute
+
+
+def _atomic_json(path: Path, payload: Mapping[str, Any]) -> None:
+    """Atomically replace a JSON report without following an existing symlink."""
+    path = _reject_symlink_components(path, label="JSON report")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+    )
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+
+
 def load_candidate_manifest(path: Path) -> CandidateManifest:
     """Load a manifest; relative artifact paths resolve beside the manifest."""
-    path = Path(path).expanduser().resolve()
+    path = _reject_symlink_components(path, label="Candidate manifest")
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
@@ -202,8 +233,7 @@ def _hash_directory(path: Path) -> str:
 
 
 def _artifact_hash(path: Path) -> str:
-    if path.is_symlink():
-        raise PortfolioBuildError(f"Artifact must not be a symlink: {path}")
+    path = _reject_symlink_components(path, label="Candidate artifact")
     if path.is_file():
         return _hash_file(path)
     if path.is_dir():
@@ -212,6 +242,8 @@ def _artifact_hash(path: Path) -> str:
 
 
 def _safe_candidate_file(path: Path, root: Path) -> None:
+    path = _reject_symlink_components(path, label="Candidate file")
+    root = _reject_symlink_components(root, label="Candidate directory")
     if path.is_symlink() or not path.is_file():
         raise PortfolioBuildError(f"Expected regular, non-symlink file: {path}")
     try:
@@ -236,7 +268,9 @@ def _validate_scalar_candidate(manifest: CandidateManifest) -> list[tuple[Path, 
 def _validate_dfthcsos_candidate(
     manifest: CandidateManifest,
 ) -> list[tuple[Path, str]]:
-    root = manifest.artifact_path
+    root = _reject_symlink_components(
+        manifest.artifact_path, label="DFTHCSOS artifact directory"
+    )
     if not root.is_dir() or root.is_symlink():
         raise PortfolioBuildError("DFTHCSOS artifact_path must be a directory")
 
@@ -246,6 +280,12 @@ def _validate_dfthcsos_candidate(
         raise PortfolioBuildError("submission.npz is empty")
 
     try:
+        # Match the official loader: duplicate ZIP members are ambiguous and rejected.
+        with zipfile.ZipFile(npz_path) as npz_archive:
+            npz_names = npz_archive.namelist()
+        if len(npz_names) != len(set(npz_names)):
+            raise PortfolioBuildError("submission.npz contains duplicate archive entries")
+
         with np.load(npz_path, allow_pickle=False) as arrays:
             available = set(arrays.files)
             missing = sorted(set(REQUIRED_DFTHCSOS_ARRAYS) - available)
@@ -253,19 +293,60 @@ def _validate_dfthcsos_candidate(
                 raise PortfolioBuildError(
                     f"submission.npz missing arrays: {', '.join(missing)}"
                 )
-            for name in REQUIRED_DFTHCSOS_ARRAYS:
-                value = arrays[name]
+            values = {name: arrays[name] for name in REQUIRED_DFTHCSOS_ARRAYS}
+            for name in ("U", "W", "H2_I", "H1_I", "Hsym_lower"):
+                value = values[name]
                 if value.size == 0:
                     raise PortfolioBuildError(f"submission.npz array {name} is empty")
-                if value.dtype.hasobject or not np.issubdtype(value.dtype, np.number):
+                if value.dtype.hasobject or not (
+                    np.issubdtype(value.dtype, np.floating)
+                    or np.issubdtype(value.dtype, np.integer)
+                ):
                     raise PortfolioBuildError(
-                        f"submission.npz array {name} must use a numeric, non-object dtype"
+                        f"submission.npz array {name} must use a real numeric, non-object dtype"
                     )
                 if not np.isfinite(value).all():
                     raise PortfolioBuildError(
                         f"submission.npz array {name} contains NaN or infinity"
                     )
-    except (OSError, ValueError, EOFError) as exc:
+
+            U, W, H2_I = values["U"], values["W"], values["H2_I"]
+            if U.ndim != 3 or W.ndim != 3:
+                raise PortfolioBuildError(
+                    "submission.npz U and W must have shapes (R, B, 76) and (R, B, C)"
+                )
+            if U.shape[-1] != 76:
+                raise PortfolioBuildError(
+                    f"submission.npz U must have 76 orbitals in its last dimension, got {U.shape}"
+                )
+            if U.shape[:2] != W.shape[:2]:
+                raise PortfolioBuildError(
+                    "submission.npz U and W must share the same (R, B) leading dimensions"
+                )
+            rank_r, bases_b, copies_c = W.shape
+            if min(rank_r, bases_b, copies_c) <= 0:
+                raise PortfolioBuildError("submission.npz factorization dimensions must be positive")
+            if H2_I.shape != (rank_r, copies_c):
+                raise PortfolioBuildError(
+                    f"submission.npz H2_I must have shape (R, C) = {(rank_r, copies_c)}, got {H2_I.shape}"
+                )
+            if values["H1_I"].size != 1:
+                raise PortfolioBuildError("submission.npz H1_I must contain exactly one scalar")
+            if values["Hsym_lower"].shape != (2926,):
+                raise PortfolioBuildError(
+                    f"submission.npz Hsym_lower must have shape (2926,), got {values['Hsym_lower'].shape}"
+                )
+
+            tree_edges = values["tree_edges"]
+            if tree_edges.dtype.hasobject or not np.issubdtype(
+                tree_edges.dtype, np.integer
+            ):
+                raise PortfolioBuildError("submission.npz tree_edges must use an integer dtype")
+            if tree_edges.shape != (75, 2):
+                raise PortfolioBuildError(
+                    f"submission.npz tree_edges must have shape (75, 2), got {tree_edges.shape}"
+                )
+    except (OSError, ValueError, EOFError, zipfile.BadZipFile) as exc:
         if isinstance(exc, PortfolioBuildError):
             raise
         raise PortfolioBuildError(f"Cannot safely read submission.npz: {exc}") from exc
@@ -302,9 +383,12 @@ def _validate_dfthcsos_candidate(
         raise PortfolioBuildError(
             "angle_qubit_counts must contain one verifier-measured width per ANGLE circuit"
         )
-    if any(width <= 0 or width > 128 for width in manifest.angle_qubit_counts):
+    if any(
+        isinstance(width, bool) or not isinstance(width, int) or width <= 0 or width > 128
+        for width in manifest.angle_qubit_counts
+    ):
         raise PortfolioBuildError(
-            "Every ANGLE circuit must have a verifier-measured width in [1, 128]"
+            "Every ANGLE circuit must have a verifier-measured integer width in [1, 128]"
         )
 
     outputs = [(circuits[index], f"dfthcsos/{circuits[index].name}") for index in indices]
@@ -335,13 +419,25 @@ def _validate_reference_costs(
 ) -> dict[str, float] | None:
     if reference_costs is None:
         return None
-    normalized = {key.upper(): float(value) for key, value in reference_costs.items()}
-    if len(reference_costs) != len(TASKS) or set(normalized) != set(TASKS):
+    if not isinstance(reference_costs, Mapping):
+        raise PortfolioBuildError("reference_costs must be a mapping")
+    normalized: dict[str, float] = {}
+    for key, value in reference_costs.items():
+        if not isinstance(key, str):
+            raise PortfolioBuildError("reference_costs keys must be benchmark names")
+        task = key.upper()
+        if task in normalized:
+            raise PortfolioBuildError(f"Duplicate reference cost for {task}")
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise PortfolioBuildError(f"Reference cost for {task} must be numeric")
+        numeric = float(value)
+        if not math.isfinite(numeric) or numeric <= 0:
+            raise PortfolioBuildError("All reference costs must be finite and positive")
+        normalized[task] = numeric
+    if set(normalized) != set(TASKS):
         raise PortfolioBuildError(
             "reference_costs must provide exactly INVSQRT, DQI, and DFTHCSOS"
         )
-    if any(not math.isfinite(value) or value <= 0 for value in normalized.values()):
-        raise PortfolioBuildError("All reference costs must be finite and positive")
     return normalized
 
 
@@ -367,13 +463,25 @@ def assemble_submission(
     This function checks the declared evidence and byte hashes but does not
     execute or authenticate the official verifier.
     """
-    normalized = {key.upper(): value for key, value in candidates.items()}
+    if not isinstance(candidates, Mapping):
+        raise PortfolioBuildError("candidates must be a mapping")
+    normalized: dict[str, CandidateManifest] = {}
+    for key, value in candidates.items():
+        if not isinstance(key, str):
+            raise PortfolioBuildError("Candidate task keys must be benchmark names")
+        task = key.upper()
+        if task in normalized:
+            raise PortfolioBuildError(f"Duplicate candidate for {task}")
+        normalized[task] = value
     if set(normalized) != set(TASKS):
         missing = sorted(set(TASKS) - set(normalized))
         extra = sorted(set(normalized) - set(TASKS))
         raise PortfolioBuildError(
             f"Exactly three candidates required; missing={missing}, extra={extra}"
         )
+
+    # Validate reference costs before creating directories or staging any files.
+    normalized_references = _validate_reference_costs(reference_costs)
 
     members: list[tuple[Path, str]] = []
     manifests: dict[str, CandidateManifest] = {}
@@ -386,11 +494,16 @@ def assemble_submission(
     if len(destinations) != len(set(destinations)):
         raise PortfolioBuildError("Two candidate files map to the same ZIP member")
 
-    requested_output_path = Path(output_path).expanduser()
+    requested_output_path = _reject_symlink_components(
+        Path(output_path), label="Portfolio output"
+    )
     if requested_output_path.is_symlink():
         raise PortfolioBuildError("Output archive must not be a symlink")
-    output_path = requested_output_path.resolve()
+    output_path = requested_output_path
     report_path = output_path.with_suffix(output_path.suffix + ".manifest.json")
+    _reject_symlink_components(report_path, label="Portfolio report")
+    if report_path.is_symlink():
+        raise PortfolioBuildError("Portfolio report must not be a symlink")
     if output_path.exists() and not overwrite:
         raise FileExistsError(
             f"Refusing to overwrite existing portfolio: {output_path}"
@@ -457,7 +570,6 @@ def assemble_submission(
         raise
 
     costs = {task: manifests[task].official_score for task in TASKS}
-    normalized_references = _validate_reference_costs(reference_costs)
     aggregate = (
         _aggregate_score(costs, normalized_references)
         if normalized_references is not None
@@ -489,7 +601,7 @@ def assemble_submission(
             "be run independently before creating a PASS receipt."
         ),
     }
-    report_path.write_text(json.dumps(report, indent=2, sort_keys=True), encoding="utf-8")
+    _atomic_json(report_path, report)
 
     return PortfolioBuildResult(
         archive_path=output_path,
