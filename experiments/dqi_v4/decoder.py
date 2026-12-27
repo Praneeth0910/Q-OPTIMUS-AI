@@ -17,13 +17,16 @@ Phase 2 (replay of the transition matrices from the right, popping the stash):
 
 Swap bits are not stored. Phase 1 recomputes swap_t after the step as
 (delta' <= 0) and (c_t != 0), which is exact except after a non-swap elimination with delta < 0;
-the step index of such a (rare) step is kept in two 7-bit exception-index slots, a 7-bit overflow counter and a 2-bit stored-slot counter (23 qubits). Phase 2 runs delta
-backwards with the same rule, and clears swap_t with (delta_t >= 1) and (v_f(0) != 0).
+the first two step indices are kept in two 7-bit slots, while a 7-bit overflow
+counter tracks later events and a 2-bit counter tracks occupied slots (23 qubits).
+Phase 2 replays and clears only the two indexed events; phase 1 reverse clears
+overflow events first, then the stored slots.
 
 Forney: sigma_rev(X) = 0 marks an error at X = alpha^j, with value X^-70 omega_rev(X) / (X sigma_rev'(X)).
 
 Register sizes per step come from classical simulation of the algorithm (bounds_k20.json).
-Shots that fall outside them (error weight below 20, two exception steps, ~9 in 100,000) may fail.
+Shots below the k_min=20 weight floor or with more than two exceptional steps
+remain outside the decoder's correctness guarantee.
 """
 from __future__ import annotations
 
