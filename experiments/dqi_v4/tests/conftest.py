@@ -1,4 +1,1 @@
-import sys
-from pathlib import Path
-
-from .. import _paths  # noqa: E402,F401  (competition KickMix + verifiers)
+from .. import _paths  # noqa: F401  (competition KickMix + verifier paths)
