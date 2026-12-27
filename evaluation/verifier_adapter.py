@@ -536,12 +536,27 @@ def _wsl_runner_path() -> Path:
 
 
 def _digest(path: Path) -> str:
+    """Hash file and directory artifacts using the repository-wide canonical format."""
+    if path.is_symlink():
+        raise ValueError(f"Candidate artifact must not be a symlink: {path}")
     if path.is_dir():
         digest = hashlib.sha256()
-        for child in sorted(item for item in path.rglob("*") if item.is_file()):
-            digest.update(child.relative_to(path).as_posix().encode())
-            digest.update(child.read_bytes())
+        entries = [path, *path.rglob("*")]
+        for entry in entries:
+            if entry.is_symlink():
+                raise ValueError(f"Candidate artifact contains a symlink: {entry}")
+        files = sorted(item for item in entries if item.is_file())
+        for child in files:
+            relative = child.relative_to(path).as_posix().encode("utf-8")
+            digest.update(len(relative).to_bytes(8, "big"))
+            digest.update(relative)
+            digest.update(child.stat().st_size.to_bytes(8, "big"))
+            with child.open("rb") as handle:
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    digest.update(chunk)
         return digest.hexdigest()
+    if not path.is_file():
+        raise FileNotFoundError(f"Candidate artifact does not exist: {path}")
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
