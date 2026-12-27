@@ -307,6 +307,23 @@ def run_v4_campaign(
             "packed_polynomial_registers": int(decoder_module.PACKED_LEN),
             "stash_slots": n,
             "exception_register_bits": int(decoder_module.X_BITS),
+            "exception_slot_bits": int(
+                getattr(decoder_module, "EXCEPTION_SLOT_BITS", decoder_module.X_BITS)
+            ),
+            "max_exception_slots": int(
+                getattr(decoder_module, "MAX_EXCEPTION_SLOTS", 1)
+            ),
+            "exception_overflow_count_bits": int(
+                getattr(decoder_module, "EXCEPTION_COUNT_BITS", 0)
+            ),
+            "stored_exception_count_bits": int(
+                getattr(decoder_module, "STORED_EXCEPTION_COUNT_BITS", 0)
+            ),
+            "exception_slots_register_bits": int(
+                getattr(decoder_module, "EXCEPTION_SLOT_BITS", decoder_module.X_BITS)
+                * getattr(decoder_module, "MAX_EXCEPTION_SLOTS", 1)
+            ),
+            "exception_state_bits": int(decoder_module.X_BITS),
             "register_bounds": str(bounds_path),
             "register_bounds_sha256": _sha256(bounds_path),
             "register_bounds_k_min": json.loads(
