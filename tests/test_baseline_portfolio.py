@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+import stat
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -307,3 +309,30 @@ def test_partial_package_pass_does_not_count_as_final_portfolio_pass(tmp_path, m
     assert report["status"] == "PACKAGE_REVERIFICATION_FAILED"
     assert report["portfolio_score"] is None
     assert (output_dir / "submission.zip").is_file()
+
+
+@pytest.mark.parametrize("member", ["../outside.txt", "C:/outside.txt", "nested/../../outside.txt"])
+def test_safe_extract_rejects_zip_path_traversal(tmp_path, member):
+    archive = tmp_path / "unsafe.zip"
+    with zipfile.ZipFile(archive, "w") as handle:
+        handle.writestr(member, b"must not escape")
+    destination = tmp_path / "extract"
+    destination.mkdir()
+
+    with pytest.raises(workflow.BaselinePortfolioError, match="Unsafe ZIP member"):
+        workflow._safe_extract_archive(archive, destination, (member,))
+    assert not (tmp_path / "outside.txt").exists()
+
+
+def test_safe_extract_rejects_symlink_zip_entries(tmp_path):
+    archive = tmp_path / "symlink.zip"
+    info = zipfile.ZipInfo("payload.kmb")
+    info.external_attr = (stat.S_IFLNK | 0o777) << 16
+    with zipfile.ZipFile(archive, "w") as handle:
+        handle.writestr(info, "../outside.kmb")
+    destination = tmp_path / "extract"
+    destination.mkdir()
+
+    with pytest.raises(workflow.BaselinePortfolioError, match="Unsafe ZIP member"):
+        workflow._safe_extract_archive(archive, destination, ("payload.kmb",))
+    assert not (tmp_path / "outside.kmb").exists()
