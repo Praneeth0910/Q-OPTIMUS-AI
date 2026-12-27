@@ -264,14 +264,24 @@ def write_candidate_receipt(
             raise CandidateReceiptError("DFTHCSOS verifier output has no resource breakdown")
         measured_max = max(angle_qubit_counts)
         reported_max = raw_resources.get("angles_qubits")
-        if isinstance(reported_max, bool) or not isinstance(reported_max, (int, float)):
-            raise CandidateReceiptError("DFTHCSOS verifier output has no ANGLE qubit measurement")
+        if (
+            isinstance(reported_max, bool)
+            or not isinstance(reported_max, (int, float))
+            or not math.isfinite(float(reported_max))
+            or not float(reported_max).is_integer()
+        ):
+            raise CandidateReceiptError("DFTHCSOS verifier output has no integer ANGLE qubit measurement")
         if int(reported_max) != measured_max:
             raise CandidateReceiptError(
                 "KickMix per-circuit widths disagree with the official verifier: "
                 f"measured max={measured_max}, reported max={reported_max}"
             )
-        if int(payload.get("num_circuits", -1)) != len(angle_qubit_counts):
+        reported_circuits = payload.get("num_circuits")
+        if (
+            isinstance(reported_circuits, bool)
+            or not isinstance(reported_circuits, int)
+            or reported_circuits != len(angle_qubit_counts)
+        ):
             raise CandidateReceiptError(
                 "KickMix circuit count disagrees with the official verifier output"
             )
