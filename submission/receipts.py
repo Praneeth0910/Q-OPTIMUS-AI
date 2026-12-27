@@ -13,13 +13,20 @@ import json
 import math
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
 from typing import Any, Mapping
 
 from benchmarks.registry import get_benchmark
-from evaluation.verifier_adapter import VerificationResult, VerificationStatus
+from evaluation.verifier_adapter import (
+    VerificationResult,
+    VerificationStatus,
+    _resolve_wsl_python,
+    _to_wsl_path,
+)
 from submission.portfolio import _artifact_hash
 
 
@@ -128,15 +135,7 @@ def _json_stdout(stdout: str) -> dict[str, Any]:
     return payload
 
 
-def _measure_dfthcsos_angle_qubits(artifact: Path) -> tuple[int, ...]:
-    """Read each ANGLE file with KickMix and record its actual circuit width."""
-    try:
-        import kickmix as km
-    except ImportError as exc:
-        raise CandidateReceiptError(
-            "KickMix is required to measure each DFTHCSOS ANGLE circuit width"
-        ) from exc
-
+def _angle_circuit_paths(artifact: Path) -> list[Path]:
     circuits: dict[int, Path] = {}
     for child in artifact.iterdir():
         if child.name == "submission.npz":
@@ -156,17 +155,93 @@ def _measure_dfthcsos_angle_qubits(artifact: Path) -> tuple[int, ...]:
         raise CandidateReceiptError(
             f"DFTHCSOS ANGLE indices must be contiguous from zero; found {indices}"
         )
+    return [circuits[index] for index in indices]
 
-    widths = []
-    for index in indices:
-        path = circuits[index]
-        circuit = km.Circuit.from_file(str(path), format=path.suffix[1:])
-        widths.append(int(circuit.num_qubits))
+
+def _measure_dfthcsos_angle_qubits(
+    artifact: Path,
+    *,
+    official_root: Path,
+    use_wsl_runner: bool | None,
+) -> tuple[int, ...]:
+    """Read each ANGLE file with the configured native or WSL KickMix runtime."""
+    paths = _angle_circuit_paths(artifact)
+    use_wsl = os.name == "nt" if use_wsl_runner is None else use_wsl_runner
+
+    if use_wsl:
+        kickmix_path = Path(
+            os.environ.get(
+                "Q_OPTIMUS_KICKMIX_PATH", str(official_root / "kickmix")
+            )
+        ).expanduser().resolve()
+        code = (
+            "import json,sys,kickmix as km; "
+            "print(json.dumps([int(km.Circuit.from_file(p, "
+            "format=p.rsplit('.',1)[-1]).num_qubits) for p in sys.argv[1:]]))"
+        )
+        command = [
+            "wsl.exe",
+            "-e",
+            "env",
+            f"PYTHONPATH={_to_wsl_path(kickmix_path)}",
+            _resolve_wsl_python(),
+            "-c",
+            code,
+            *[_to_wsl_path(path) for path in paths],
+        ]
+        try:
+            completed = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=180,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise CandidateReceiptError(
+                f"Unable to measure DFTHCSOS ANGLE widths in WSL: {exc}"
+            ) from exc
+        if completed.returncode != 0:
+            raise CandidateReceiptError(
+                "WSL KickMix ANGLE-width measurement failed: "
+                f"{completed.stderr.strip() or completed.stdout.strip()}"
+            )
+        try:
+            widths_raw = json.loads(completed.stdout.strip().splitlines()[-1])
+        except (json.JSONDecodeError, IndexError) as exc:
+            raise CandidateReceiptError(
+                "WSL KickMix ANGLE-width measurement did not emit JSON"
+            ) from exc
+        if not isinstance(widths_raw, list) or len(widths_raw) != len(paths):
+            raise CandidateReceiptError(
+                "WSL KickMix ANGLE-width result does not cover every circuit"
+            )
+        widths = tuple(int(value) for value in widths_raw)
+    else:
+        kickmix_path = Path(
+            os.environ.get(
+                "Q_OPTIMUS_KICKMIX_PATH", str(official_root / "kickmix")
+            )
+        ).expanduser().resolve()
+        kickmix_text = str(kickmix_path)
+        if kickmix_text not in sys.path:
+            sys.path.insert(0, kickmix_text)
+        try:
+            import kickmix as km
+        except ImportError as exc:
+            raise CandidateReceiptError(
+                "KickMix is required to measure each DFTHCSOS ANGLE circuit width"
+            ) from exc
+        widths = tuple(
+            int(km.Circuit.from_file(str(path), format=path.suffix[1:]).num_qubits)
+            for path in paths
+        )
+
     if any(width <= 0 or width > 128 for width in widths):
         raise CandidateReceiptError(
             f"Every official DFTHCSOS ANGLE circuit must use 1–128 qubits; measured {widths}"
         )
-    return tuple(widths)
+    return widths
 
 
 def write_candidate_receipt(
@@ -178,6 +253,7 @@ def write_candidate_receipt(
     output_path: Path,
     full_run: bool,
     source_revision: str | None = None,
+    use_wsl_runner: bool | None = None,
     overwrite: bool = False,
 ) -> Path:
     """Persist raw verifier logs and a PASS receipt bound to the exact inputs.
@@ -238,7 +314,11 @@ def write_candidate_receipt(
     resource_metrics: dict[str, Any] = dict(result.resource_metrics or {})
 
     if task == "DFTHCSOS":
-        angle_qubit_counts = _measure_dfthcsos_angle_qubits(artifact)
+        angle_qubit_counts = _measure_dfthcsos_angle_qubits(
+            artifact,
+            official_root=Path(official_root).expanduser().resolve(),
+            use_wsl_runner=use_wsl_runner,
+        )
         payload = _json_stdout(result.stdout)
         if str(payload.get("status", "")).upper() != "PASS":
             raise CandidateReceiptError("DFTHCSOS stdout does not contain an official PASS")
