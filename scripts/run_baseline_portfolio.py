@@ -33,14 +33,10 @@ from evaluation.verifier_adapter import (
 )
 from submission.portfolio import (
     CandidateManifest,
-    PortfolioBuildError,
     assemble_submission,
     load_candidate_manifest,
 )
-from submission.receipts import (
-    CandidateReceiptError,
-    write_candidate_receipt,
-)
+from submission.receipts import write_candidate_receipt
 
 COMPETITION_SLUG = "google-verifiable-quantum-circuit-compilation"
 DEFAULT_OFFICIAL_ROOT = REPOSITORY_ROOT / "data" / COMPETITION_SLUG
