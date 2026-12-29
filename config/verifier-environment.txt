@@ -1,10 +1,19 @@
-# Observed in the approved WSL verifier environment.
-# Generated during Phase C3/D; these are compatibility records, not install pins.
-python==3.13.18
-numpy==2.5.4
-scipy==1.18.1
-psutil==7.2.2
-kickmix==0.1
-# kickmix is the official native extension, loaded from:
-# /home/praneeth_0910/projects/q-optimus-quantum/official/kickmix/kickmix
-wsl_python=/home/praneeth_0910/projects/q-optimus-quantum/.venv-kickmix/bin/python
+# Local WSL verifier environment configuration.
+# Keep machine-specific paths in shell environment variables, not in Git.
+# The default asset root is:
+#   <repository>/data/google-verifiable-quantum-circuit-compilation
+#
+# Required on the machine that runs the official verifier:
+#   Q_OPTIMUS_WSL_PYTHON=/absolute/path/to/.venv-kickmix/bin/python
+#
+# Optional overrides:
+#   Q_OPTIMUS_OFFICIAL_ROOT=/absolute/path/to/downloaded/competition/assets
+#   Q_OPTIMUS_KICKMIX_PATH=/absolute/path/to/kickmix/python/module/directory
+#   Q_OPTIMUS_APP_ROOT=/absolute/path/to/Q-OPTIMUS-AI
+#   Q_OPTIMUS_RUNTIME_DIR=/absolute/path/to/runtime
+#
+# Example (WSL shell; adjust the interpreter to the environment you installed):
+#   export Q_OPTIMUS_WSL_PYTHON="$HOME/.venv-kickmix/bin/python"
+#   export Q_OPTIMUS_OFFICIAL_ROOT="/mnt/d/work/Q-OPTIMUS-AI/data/google-verifiable-quantum-circuit-compilation"
+#
+# Do not commit Kaggle credentials or personal home-directory paths.

@@ -56,10 +56,13 @@ def _resolve_application_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
+DEFAULT_OFFICIAL_ROOT = _REPOSITORY_ROOT / "data" / "google-verifiable-quantum-circuit-compilation"
 OFFICIAL_ROOT = Path(
-    "/home/praneeth_0910/projects/q-optimus-quantum/official"
-).resolve()
-KICKMIX_PATH = OFFICIAL_ROOT / "kickmix" / "kickmix"
+    os.environ.get("Q_OPTIMUS_OFFICIAL_ROOT", str(DEFAULT_OFFICIAL_ROOT))
+).expanduser().resolve()
+KICKMIX_PATH = Path(
+    os.environ.get("Q_OPTIMUS_KICKMIX_PATH", str(OFFICIAL_ROOT / "kickmix"))
+).expanduser().resolve()
 APPLICATION_ROOT = _resolve_application_root()
 DQI_LOCK_PATH = Path("/tmp/q-optimus-ai-dqi-verifier.lock")
 DEFAULT_LOCK_TIMEOUT_SECONDS = 30.0
@@ -109,8 +112,8 @@ def _validate_request(request: dict[str, Any]) -> tuple[str, Path, tuple[str, ..
     candidate_path = Path(candidate).resolve()
     app_root = _resolve_application_root() if "Q_OPTIMUS_APP_ROOT" in os.environ else APPLICATION_ROOT
     allowed = _is_within(candidate_path, app_root) or _is_within(
-        candidate_path, OFFICIAL_ROOT / "reference"
-    )
+        candidate_path, OFFICIAL_ROOT / "sample_submission"
+    ) or _is_within(candidate_path, OFFICIAL_ROOT / "reference")
     if not allowed:
         raise RunnerInputError("candidate_artifact is outside the approved roots")
     if not candidate_path.exists():
@@ -132,15 +135,28 @@ def _validate_request(request: dict[str, Any]) -> tuple[str, Path, tuple[str, ..
 
 
 def _digest(path: Path) -> str:
+    """Hash artifacts identically to submission.portfolio._hash_directory."""
+    path = Path(path)
+    if path.is_symlink():
+        raise ValueError(f"Candidate artifact must not be a symlink: {path}")
     digest = hashlib.sha256()
-    paths = (
-        sorted(item for item in path.rglob("*") if item.is_file())
-        if path.is_dir()
-        else [path]
-    )
+    if path.is_file():
+        paths = [path]
+    elif path.is_dir():
+        entries = [path, *path.rglob("*")]
+        for entry in entries:
+            if entry.is_symlink():
+                raise ValueError(f"Candidate artifact contains a symlink: {entry}")
+        paths = sorted(item for item in entries if item.is_file())
+    else:
+        raise FileNotFoundError(f"Candidate artifact does not exist: {path}")
+
     for item in paths:
         if path.is_dir():
-            digest.update(item.relative_to(path).as_posix().encode("utf-8"))
+            relative = item.relative_to(path).as_posix().encode("utf-8")
+            digest.update(len(relative).to_bytes(8, "big"))
+            digest.update(relative)
+            digest.update(item.stat().st_size.to_bytes(8, "big"))
         with item.open("rb") as handle:
             for chunk in iter(lambda: handle.read(1024 * 1024), b""):
                 digest.update(chunk)
