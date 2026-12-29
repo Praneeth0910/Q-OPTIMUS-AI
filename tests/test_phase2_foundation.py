@@ -80,6 +80,7 @@ def test_verifier_requires_official_status_and_parses_json(tmp_path, monkeypatch
             verifier_root=tmp_path,
             official=True,
             authorized=True,
+            use_wsl_runner=False,
         )
     )
     assert result.status is VerificationStatus.PASS

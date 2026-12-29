@@ -19,7 +19,7 @@ from evaluation.verifier_adapter import (
 from storage.experiment_tracker import Experiment, ExperimentTracker
 
 
-def _request(root: Path, benchmark_id: str, *, authorized: bool = True):
+def _request(root: Path, benchmark_id: str, *, authorized: bool = True, use_wsl_runner: bool = False):
     benchmark = adapter_module.get_benchmark(benchmark_id)
     verifier = root / benchmark.verifier_path
     verifier.parent.mkdir(parents=True, exist_ok=True)
@@ -37,6 +37,7 @@ def _request(root: Path, benchmark_id: str, *, authorized: bool = True):
         candidate_artifact=artifact,
         verifier_root=root,
         authorized=authorized,
+        use_wsl_runner=use_wsl_runner,
     )
 
 
@@ -121,6 +122,7 @@ def test_timeout_is_not_pass(tmp_path):
     request = VerificationRequest(
         "INVSQRT", "timeout", candidate, tmp_path,
         timeout_seconds=0.01, authorized=True,
+        use_wsl_runner=False,
     )
     result = VerifierAdapter().run(request)
     assert result.status is VerificationStatus.TIMEOUT
